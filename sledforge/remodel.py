@@ -72,8 +72,12 @@ def snow(o):
             # Slot 0 holds original faces whose texture has no picture. They keep what they had.
             if not key and (p.material_index or not source[i]):
                 raise ValueError('Give every new snow face a texture from the palette. Face '+str(i)+' has none.')
+            # The game draws the side Blender calls the back. Someone adding a plane or filling a hole
+            # expects to see and ride its top, so turn new faces that would only show from below.
+            corners=list(zip(t.vertices,t.loops))
+            if not source[i] and t.normal.z>.25:corners.reverse()
             face=[]
-            for v in t.vertices:
+            for v,_ in corners:
                 if v not in index:
                     index[v]=len(index)
                     out['points'].append(game(o.matrix_world@mesh.vertices[v].co))
@@ -82,9 +86,9 @@ def snow(o):
             out['faces'].append(face)
             out['source'].append(max(0,source[i]-1))
             out['keys'].append(key or '')
-            out['uv'].append([max(0,min(255,round(q*256))) for j in t.loops for q in uv[j].uv])
-            # New faces without a history carry sleds when they face up.
-            out['ground'].append(ground[i]==1 or (ground[i]==0 and t.normal.z>.25))
+            out['uv'].append([max(0,min(255,round(q*256))) for _,j in corners for q in uv[j].uv])
+            # New faces without a history carry sleds unless they are steep.
+            out['ground'].append(ground[i]==1 or (ground[i]==0 and abs(t.normal.z)>.25))
             out['grip'].append(paint[i]-1 if paint[i] else max(0,grip[i]-1))
             tops.append(i)
         return out,tops,faces

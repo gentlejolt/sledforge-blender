@@ -95,6 +95,24 @@ assert abs(heights(p.x,p.y,z+1,10)-z)<.3,heights(p.x,p.y,z+1,10)
 assert abs(heights(p.x,p.y,p.z,10)-p.z)<2,heights(p.x,p.y,p.z,10)
 race(10,'bridge')
 
+# A plane made by hand has no history. Whichever way it faces, it must be rideable and drawn from above.
+for flip in (False,True):
+    items,snow=load(10)
+    p=items['lane0'].matrix_world@items['lane0'].data.vertices[12].co;z=p.z+9
+    m=edit(snow);uv=m.loops.layers.uv[0]
+    quad=[m.verts.new(Vector((p.x+x,p.y+y,z))) for x,y in ((-8,-8),(8,-8),(8,8),(-8,8))]
+    deck=m.faces.new(quad[::-1] if flip else quad);deck.material_index=1
+    for l in deck.loops:l[uv].uv=((l.vert.co.x-p.x)/17+.5,(l.vert.co.y-p.y)/17+.5)
+    finish(m,snow)
+    mesh=sf.remodel.snow(snow)[0]
+    for f,g,u in zip(mesh['faces'][-2:],mesh['ground'][-2:],mesh['uv'][-2:]):
+        a,b,d=[Vector(mesh['points'][i]) for i in f]
+        assert g and (b-a).cross(d-a).y>0,(flip,f)        # game Y grows downward, as on original snow
+        for i,(x,y) in zip(f,zip(u[::2],u[1::2])):
+            q=mesh['points'][i];assert abs(((q[0]/100-p.x)/17+.5)*256-x)<2 and abs(((-q[2]*-1/100-p.y)/17+.5)*256-y)<2
+    sf.export(s)
+    assert abs(heights(p.x,p.y,z+1,10)-z)<.3
+
 # Fit everything to snow: lanes follow a raised patch, and pressing it twice changes nothing.
 items,snow=load(10)
 lane=items['lane0'];first=lane.matrix_world@lane.data.vertices[5].co

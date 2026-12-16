@@ -100,6 +100,7 @@ Sled contact at 0x4142c uses a radius of 68 per sled and the integer distance at
 
 From `playtest/`, which runs the North American disc in PCSX-ReARMed. These are observations, not traced code.
 
+- **Faces are drawn from one side only, the side Blender shows as the back.** On original snow, (b − a) × (c − a) points along +Y, which is down. Faces wound the other way vanish from above and show from below, yet still carry sleds. Found on Wake of the North Star, where collision was perfect and the trail invisible. Blender draws both sides, so it cannot show this.
 - The four sled records start at RAM 0xd8758, 0x530 bytes apart. Position is three 32-bit words. Two shorts at +0x11c and +0x120 give the X and Z of a point that turns with the sled, about 43 degrees off its heading.
 - Sleds are placed at the GAM starting grid, then drop onto the snow during the countdown.
 - Raising AI lanes to follow a new hill made no clear difference to whether the game's riders finished, on Kodiak Canyon, Perilous Pass and Super Snocross 2. X and Z seem to matter far more than height.

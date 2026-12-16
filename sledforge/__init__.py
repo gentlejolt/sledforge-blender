@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-bl_info = {"name":"SledForge • PS1 Track Workshop","blender":(4,3,0),"version":(0,3,0),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+bl_info = {"name":"SledForge • PS1 Track Workshop","blender":(4,3,0),"version":(0,3,1),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
