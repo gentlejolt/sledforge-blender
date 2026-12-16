@@ -190,7 +190,7 @@ function propTextures(dst,resources,suffix,id){
  const slots=sprites(dst),sources=new Map()
  for(const key of resources.keys){
  if(slots.some(t=>t.name===key))continue
- const world=/^(IG0[123]|SHAR)$/.test(key)?'05':'01'
+ const world=wildSource[key]||(/^(IG0[123]|SHAR)$/.test(key)?'05':'01')
  if(!sources.has(world))sources.set(world,resources.data('world'+world+suffix+'.psh'))
  const src=sources.get(world)
  if(key==='RABB'){transplant(src,dst,new Set([key]),false,id);continue}

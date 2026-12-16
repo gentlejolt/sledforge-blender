@@ -128,8 +128,11 @@ def pack(image):
     data=bytes(max(0,min(255,round(255*x))) for x in image.pixels[:])
     return dict(w=w,h=h,data=base64.b64encode(data).decode())
 
-def payload(root):
+def payload(root,images_only=False):
     o=terrain(root)
+    if images_only:
+        active=used(root)
+        return dict(images={t.key:pack(t.image) for t in root.sf_tiles if not t.native and t.key in active},tiles=[],marks=[],day=[],night=[])
     if 'sf_base' not in o:return None
     mesh=o.data
     base=json.loads(o['sf_base'])
@@ -201,7 +204,7 @@ class Paint(bpy.types.Operator):
             elif mode in ('tile','surface','uv'):assign(c,s,mode)
             elif mode=='refresh':
                 if c.mode!='OBJECT':raise ValueError('Use Object Mode to read back collision')
-                grip(o.data,json.loads(export(s,True)))
+                grip(o.data,export(s,True))
                 mode=layers[2]
             if mode in ('litday','litnight'):
                 name=layers[int(mode=='litnight')]

@@ -27,7 +27,7 @@ For detailed Windows setup and troubleshooting, see the [guide](GUIDE.md).
 1. In the sidebar, select your original Track 01 BIN and a course. Click **Import disc course**.
 2. Select **Snowfield** in the Terrain collection. Press Tab to enter Edit Mode and use proportional editing to shape a gentle jump.
 3. Return to Object Mode. Place the 3D cursor on the snow, select **Snowman** and click **Add at 3D cursor**.
-4. Choose a new output BIN filename and click **Write and verify disc copy**. When the matching original CUE is available, a new CUE is created and points to the original audio tracks.
+4. Choose a new output BIN filename and click **Write disc copy**. When the matching original CUE is available, a new CUE is created and points to the original audio tracks.
 5. Open the new CUE in your emulator and select the original course name. Save your Blender project separately as a .blend file.
 
 To start fresh, choose a destination course and **New route from scratch**, edit the closed route, then click **Build track from loop**. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.

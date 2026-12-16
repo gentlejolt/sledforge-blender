@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-bl_info = {"name":"SledForge • PS1 Track Workshop","blender":(4,3,0),"version":(0,2,1),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
-from . import tools
-import bpy, json, subprocess, shutil, base64, hashlib, math
+bl_info = {"name":"SledForge • PS1 Track Workshop","blender":(4,3,0),"version":(0,3,0),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+from . import tools,remodel
+import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
 from mathutils import Vector
 from bpy.props import StringProperty, EnumProperty, IntProperty, BoolProperty
@@ -28,7 +28,11 @@ def run(**data):
     node=shutil.which('node') or next((p for p in ['/opt/homebrew/bin/node','/usr/local/bin/node'] if Path(p).is_file()),None)
     if not node:raise ValueError('Install Node.js 22+ to run the SledForge writer')
     result=subprocess.run([node,str(Path(__file__).with_name('engine.cjs'))],input=json.dumps(data),capture_output=True,encoding="utf-8")
-    if result.returncode:raise ValueError(result.stderr.splitlines()[0])
+    if result.returncode:
+        # Node prints its own lines around the message, so look for the error itself.
+        lines=[l for l in result.stderr.splitlines() if l.strip()] or ['The SledForge engine stopped without a message']
+        message=next((l for l in lines if l.startswith('Error: ')),lines[0])
+        raise ValueError(message.removeprefix('Error: '))
     return result.stdout.strip()
 
 def xyz(p):return Vector((p[0],p[2],-p[1]))*.01
@@ -163,7 +167,9 @@ def load(ctx,draft=False):
         if key=='Snowfield':
             terrain=o
             tools.init(o,item)
+            remodel.tag(o.data,item)
     root['sf_budget']=data['budget']
+    if not s.output:s.output=str(Path(source).with_name(re.sub(r'[^\w ]','',courses[slot-1])+' Custom.bin'))
     tools.thumbnail(root,0,data['images'],mats)
     s.bank='0'
     s.tile=0
@@ -184,14 +190,21 @@ def activate(ctx,root,o):
             bpy.ops.view3d.view_selected(use_all_regions=False)
         ctx.space_data.shading.color_type='TEXTURE'
 
-def export(s,preview=False):
+def export(s,preview=False,check=False):
+    """Write a disc copy. With preview or check, only compile it and return the engine's answer."""
     bpy.context.view_layer.update()
     out=Path(bpy.path.abspath(s.output)).resolve()
-    if not preview and (out.suffix.lower()!='.bin' or '"' in out.name):raise ValueError('Choose a new .bin filename')
-    edits,objects,zones,surfaces,paths={},[],[],[],[]
+    if not (preview or check) and (out.suffix.lower()!='.bin' or '"' in out.name):raise ValueError('Choose a filename ending in .bin')
+    edits,objects,zones,surfaces,paths,keyed={},[],[],[],[],{}
     for o in s.root.all_objects:
         key=o.get('sf_key')
         if not key:continue
+        if key in keyed and key not in palette and key not in animals:raise ValueError('Duplicate original entity '+key)
+        keyed[key]=o
+    mesh,faces=remodel.request(s.root,keyed)
+    for o in s.root.all_objects:
+        key=o.get('sf_key')
+        if not key or (mesh and key=='Snowfield'):continue
         if key=='pit':zones.append(read(o)['points'])
         elif key in animals:paths.append([animals[key],read(o)['points']])
         elif key in palette:
@@ -201,10 +214,67 @@ def export(s,preview=False):
                 surfaces.append([x,z,round(100*o.empty_display_size*abs(o.matrix_world.to_scale().x)),0,materials[key]])
                 continue
             objects.append(dict(kind=key,x=x,z=z,angle=math.degrees(o.matrix_world.to_euler().z)))
-        else:
-            if key in edits:raise ValueError('Duplicate original entity '+key)
-            edits[key]=read(o)
-    return run(**json.loads(s.root['sf_request']),output=str(out),preview=preview,paint=tools.payload(s.root),objects=objects,zones=zones,surfaces=surfaces,paths=paths,edits=edits,swap=s.swap)
+        elif mesh and 'lanes' in mesh and key.startswith('lane'):edits[key]=dict(points=mesh['lanes'][int(key[4:])])
+        else:edits[key]=read(o)
+    result=run(**json.loads(s.root['sf_request']),output=str(out),preview=preview,check=check,report=not preview,replace=True,
+               mesh=mesh,paint=tools.payload(s.root,bool(mesh)),objects=objects,zones=zones,surfaces=surfaces,paths=paths,edits=edits,swap=s.swap)
+    if preview:
+        codes=json.loads(result)
+        if not mesh:return codes
+        # The engine answers per triangle. Report each Blender face once.
+        tops,count=faces;whole=[-1]*count
+        for i,code in zip(tops,codes):whole[i]=max(whole[i],code)
+        return whole
+    result=json.loads(result)
+    notes=[result['note']] if result['note'] else []
+    s.root['sf_report']=json.dumps(dict(problems=result['problems']+strays(s),notes=notes))
+    return result if check else result['path']
+
+def strays(s):
+    """Visible meshes that look like part of the track but will not be written."""
+    found=[]
+    tracks=[c for c in bpy.data.collections if 'sf_request' in c or 'sf_draft' in c]
+    tagged={o for c in tracks for o in c.all_objects if o.get('sf_key')}
+    for o in bpy.context.scene.objects:
+        if o.type=='MESH' and o not in tagged and o.visible_get():
+            found.append(dict(text=o.name+' is not part of the track and will not be exported',object=o.name))
+    return found
+
+def preferences():
+    addon=bpy.context.preferences.addons.get(__package__)
+    return addon.preferences if addon else None
+
+def find_emulator(chosen=''):
+    """The program to start: the user's choice, else an installed DuckStation, else None."""
+    if chosen:
+        path=Path(bpy.path.abspath(chosen))
+        # A Mac app is a folder, so the file browser may hand back something inside it.
+        path=next((p for p in (path,*path.parents) if p.suffix=='.app'),path)
+        if path.suffix!='.app':return path if path.is_file() else None
+        found=[path]
+    elif sys.platform=='darwin':found=[p/'DuckStation.app' for p in (Path.home()/'Applications',Path('/Applications'))]
+    elif sys.platform=='win32':
+        roots=[os.environ.get('LOCALAPPDATA','')+'/Programs',os.environ.get('LOCALAPPDATA',''),os.environ.get('ProgramFiles','')]
+        return next((p for r in roots if r and Path(r).is_absolute() for p in sorted((Path(r)/'DuckStation').glob('duckstation-qt*.exe'))),None)
+    else:
+        name=shutil.which('duckstation-qt')
+        return Path(name) if name else None
+    for app in found:
+        try:program=app/'Contents/MacOS'/plistlib.loads((app/'Contents/Info.plist').read_bytes())['CFBundleExecutable']
+        except (OSError,KeyError,ValueError):continue
+        if program.is_file():return program
+    return None
+
+def play(s):
+    cue=Path(bpy.path.abspath(s.output)).with_suffix('.cue')
+    if not cue.is_file():raise ValueError('Write a disc copy first')
+    prefs=preferences()
+    program=find_emulator(prefs.emulator if prefs else '')
+    if not program:raise ValueError('No emulator found. Choose yours under Emulator.')
+    # DuckStation takes -- before the disc. Other emulators may not know it.
+    extra=['--'] if 'duckstation' in program.name.lower() else []
+    subprocess.Popen([str(program),*extra,str(cue)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+    return cue
 
 def place_prop(c,s):
     kind=s.kind
@@ -273,12 +343,45 @@ class Workshop(bpy.types.Operator):
                 bpy.ops.object.select_all(action='DESELECT')
                 o.select_set(True)
                 c.view_layer.objects.active=o
-            elif self.action=='export':self.report({'INFO'},'Verified '+export(s))
+            elif self.action=='export':
+                path=export(s)
+                problems=json.loads(s.root['sf_report'])['problems']
+                self.report({'WARNING'} if problems else {'INFO'},'Wrote '+Path(path).with_suffix('.bin').name+(f'. {len(problems)} things to look at, see Track check' if problems else ' and verified it'))
+            elif self.action=='check':
+                export(s,check=True)
+                problems=json.loads(s.root['sf_report'])['problems']
+                self.report({'WARNING'} if problems else {'INFO'},f'{len(problems)} things to look at' if problems else 'No problems found')
+            elif self.action=='fit':self.report({'INFO'},f'Moved {remodel.fit(s)} points and objects onto the snow')
+            elif self.action=='play':self.report({'INFO'},'Opening '+play(s).name)
             else:load(c,self.action=='generate')
         except Exception as e:
             self.report({'ERROR'},str(e))
             return {'CANCELLED'}
         return {'FINISHED'}
+
+class Show(bpy.types.Operator):
+    """Jump to this spot"""
+    bl_idname='sled.show'
+    bl_label='Show problem'
+    index:IntProperty()
+    def execute(self,c):
+        p=json.loads(c.scene.sf.root['sf_report'])['problems'][self.index]
+        o=bpy.data.objects.get(p.get('object',''))
+        at=o.matrix_world.translation.copy() if o else xyz(p['at'])
+        c.scene.cursor.location=at
+        if o and c.mode=='OBJECT':
+            bpy.ops.object.select_all(action='DESELECT')
+            o.select_set(True);c.view_layer.objects.active=o
+        if c.area and c.area.type=='VIEW_3D':
+            view=c.space_data.region_3d
+            view.view_location=at;view.view_distance=40
+        return {'FINISHED'}
+
+class Preferences(bpy.types.AddonPreferences):
+    # Kept with Blender, not the .blend, so it applies to every track and is not shared with one.
+    bl_idname=__package__
+    emulator:StringProperty(name='Emulator',description='The program that opens finished discs. Leave empty to use DuckStation if it is installed',subtype='FILE_PATH')
+    def draw(self,c):self.layout.prop(self,'emulator')
 
 class Panel(bpy.types.Panel):
     bl_idname='SF_PT_workshop'
@@ -314,10 +417,24 @@ class Panel(bpy.types.Panel):
         box.prop(s,'kind')
         button('place','Add at 3D cursor')
         box.prop(s,'swap')
+        button('fit','Fit everything to snow')
+        box=self.layout.box()
+        button('check','Check track')
+        found=json.loads(s.root.get('sf_report','{}'))
+        for note in found.get('notes',[]):box.label(text=note,icon='INFO')
+        for i,p in enumerate(found.get('problems',[])[:8]):
+            box.operator('sled.show',text=p['text'],icon='ERROR',emboss=False).index=i
         box.prop(s,'output')
-        button('export','Write and verify disc copy')
+        button('export','Write disc copy')
+        prefs=preferences()
+        ready=find_emulator(prefs.emulator if prefs else '')
+        row=box.row()
+        row.enabled=bool(ready) and bool(s.output) and Path(bpy.path.abspath(s.output)).with_suffix('.cue').is_file()
+        row.operator('sled.workshop',text='Play in emulator').action='play'
+        if prefs:box.prop(prefs,'emulator')
+        if not ready:box.label(text='Choose your emulator to play from here',icon='INFO')
 
-classes=(tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,Panel)
+classes=(tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,Show,Preferences,Panel)
 def register():
     for cls in classes:bpy.utils.register_class(cls)
     bpy.types.Collection.sf_tiles=bpy.props.CollectionProperty(type=tools.Tile)

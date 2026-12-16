@@ -24,7 +24,7 @@ Select **Snowfield** in Terrain. Use **Tab** for Edit Mode and **3** on the numb
 
 1. Choose a course, then **Import disc course**. Select Snowfield in Terrain. Use **Tab** for Edit Mode, **1** for vertices and **O** for proportional editing. Select snow along a straight, press **G Z 1** and adjust the falloff with the wheel. One Blender unit corresponds to 100 game units. Collision heights have roughly 0.08-unit steps. Keep jumps broad.
 2. **Tab** back to Object Mode. **Shift + right-click** on the snow to set the 3D cursor. Pick Snowman and **Add at 3D cursor**. New props show their disc models at the cursor. Use Solid shading with Texture color to see the artwork. Export uses XY and Z rotation and snaps the original model to the ground. Mesh edits to new props are preview only. Use **R Z** for orientation. Sign models are single planes. Test their facing in game.
-3. Choose a fresh output such as My Run.bin in the original disc folder and press **Write and verify disc copy**. Wait for completion. The tool writes a full data track, refusing to overwrite files. If it finds the original matching CUE, it writes a sibling CUE referencing the original music tracks. Keep those files available. Open the new CUE in DuckStation and choose the original course name. Restart instead of loading a save state.
+3. Choose a fresh output such as My Run.bin in the original disc folder and press **Write disc copy**. Wait for completion. Writing again replaces your previous SledForge build of that name, and never any other file. If it finds the original matching CUE, the new CUE uses the original music tracks, so keep those files. On a Mac a build shares its unchanged data with your original disc and takes only a few megabytes. Press **Play in emulator** and choose the original course name. Restart instead of loading a save state.
 4. Save the .blend to continue later. The active collection stores its source path and target slot. Importing or generating another course hides the previous collection. To resume it, set Active and enable the collection's monitor in the Outliner. Visibility is for editing only. Export includes hidden entities. Keep personal .blend files local because they contain extracted game art.
 
 ## Build a new course
@@ -32,6 +32,29 @@ Select **Snowfield** in Terrain. Use **Tab** for Edit Mode and **3** on the numb
 Select the destination slot and press **New route from scratch**. Edit the example loop in top view (numpad 7). Move vertices in XY, subdivide edges for more control or dissolve intermediate vertices. You can replace the example route by keeping only vertex zero, extruding a chain, then selecting both ends and pressing F. Keep the first point at X −49, Y −21.8. Depart toward positive Y and return from below with room to line up. The terrain spans 262.44 × 251.16 Blender units, close to the mean of the 14 stock terrain meshes. Keep the centerline within X ±120 and Y ±114, including rounded corners. Super Snocross 4 uses a coarser 37 × 37 grid to fit its archive. Other slots use 55 × 53. Leave clearance between parallel trails. Use one closed loop with four or more vertices.
 
 Return to Object Mode. Pick a bank style and trail width in game units, then **Build track from loop**. The builder uses Super Snocross 1 as its gameplay template for all destinations, including four AI lanes, start banner, spawns, course segments and finish triggers. Sculpt the resulting snow vertically. Generating again starts a separate track. Draft Z heights are ignored.
+
+## Remodel the snow
+
+You can change the shape of Snowfield itself on any course, not just move its points.
+
+- **Add detail.** In Edit Mode, select faces and use **Subdivide**, **Loop Cut** or **Knife**, then raise the new points. New faces keep the texture and grip of the face they came from.
+- **Build something new.** Extrude edges, or duplicate faces with **Shift + D** and move them. A deck at least 3 units above other snow becomes a bridge with a rideable level below.
+- **Use modifiers.** Modifiers on Snowfield are applied to the export. Your scene is not changed.
+- **Reshape the AI lanes.** Subdivide a lane for a tighter line. All four lanes need the same number of points, from 4 to 61, and each must stay one closed loop.
+
+Then use the buttons at the bottom of the panel.
+
+1. **Fit everything to snow** moves lanes, starts, triggers, wildlife and original props back to their usual height above the snow. Pressing it again is harmless.
+2. **Check track** compiles the course without writing a file and lists problems, such as a lane crossing a gap or an object that will not be exported. Click a problem to jump to it.
+3. **Write disc copy**, then **Play in emulator**.
+
+## Play in emulator
+
+This button opens your latest disc copy. SledForge does not include an emulator, a BIOS or any game data, so you need your own. DuckStation is found automatically in the usual places. Otherwise, choose your emulator's program under **Emulator**. Blender remembers it for every track. The button stays grey until there is an emulator and a disc copy to play.
+
+It has been used with DuckStation on a Mac. Windows, Linux and other emulators are untested. An emulator must accept a CUE file on its command line. If yours does not, open the CUE from the emulator itself.
+
+Where the snow is unchanged, the original ground is kept exactly. Rideable snow can cover 384 by 327 Blender units, from Z −76 to 19.9. Very detailed courses may not fit their space on the disc. Distant snow is not drawn, so a long open descent shows black at the end. Hide it with a bend, a bank or a rise.
 
 ## What goes back to disc
 
@@ -41,25 +64,24 @@ Return to Object Mode. Pick a bank style and trail width in game units, then **B
 - **Props** contains referenced breakables as meshes. **Scenery** contains additional archive models, including unused alternatives which may overlap. Editing an unused model doesn't activate it. Move existing objects directly, including Z. Add new igloos, signs, barrels, shards and snowmen using the palette. New props can be duplicated or deleted. Up to 30 breakables fit. The optional replacement setting reuses sign slots when full.
 - **Wildlife** contains existing paths. For new bear, ram and wolf paths, place the cursor at snow height and adjust the path vertices in 3D. Rabbit markers generate a crossing that follows the terrain. Six total wildlife paths fit. Available textures and compressed archive space can further limit combinations.
 
-Keep original topology and entity counts intact after generation. Avoid remeshing, modifiers or adding arbitrary Blender objects for export. Use the Snowfield palette and first UV layer for texture edits. Only tagged entities are written. Scenery, AI, hazards and existing prop heights require manual alignment after major terrain edits. New courses replace an existing slot and retain its menu name. Unknown game records, sky, music and animation data are preserved. Readback verifies file contents. Playtest race behavior and lap counting in the emulator.
+Keep the point counts of props, water and wildlife paths as they are. Snowfield and the AI lanes may be remodelled, see below. Other Blender objects are not exported, and Check track points them out. Use the Snowfield palette and first UV layer for texture edits. Only tagged entities are written. Scenery, AI, hazards and existing prop heights require manual alignment after major terrain edits. New courses replace an existing slot and retain its menu name. Unknown game records, sky, music and animation data are preserved. Readback verifies file contents. Playtest race behavior and lap counting in the emulator.
 
 ## Developer checks
 
-Run `python3 compiler/build.py` at the repository root, followed by `node --check sledforge/engine.cjs`. To test the packaged ZIP, set the STORM_BIN environment variable to the full path of your original Track 01 data file. With Blender on PATH, run the following command. The test uses a temporary directory and needs room for one disc copy.
+Run `python3 compiler/build.py` at the repository root, then set `STORM_BIN` to the full path of your original Track 01 data file. With Blender on PATH:
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python smoke.py
-```
-
-The test compares an untouched Glacial Grind export byte for byte against the source and verifies that editing a waypoint changes the export.
-
-For the full test, run:
-
-```sh
 blender --background --factory-startup --python-exit-code 1 --python tests/full.py
+blender --background --factory-startup --python-exit-code 1 --python tests/remodel.py
+node tests/report.mjs
 ```
 
-It edits terrain, textures, lighting, grip, AI lanes, triggers, props and wildlife, builds a new course, then reads the exported discs back with a separate reader from Storm JS (in `tests/storm-js`). It also checks that untouched exports of Super Snocross 2 and 3 match the source. Set `ALL_SLOTS=1` to check all 14 courses.
+- `smoke.py` compares an untouched Glacial Grind export byte for byte with the source.
+- `tests/full.py` edits every kind of object, builds a new course and reads the disc back with a separate reader from Storm JS. Set `ALL_SLOTS=1` to check untouched exports of all 14 courses.
+- `tests/remodel.py` cuts, bridges and replaces snow, and tries the Check, Fit and Write buttons. Set `SLED_EMU` to race the results.
+- `tests/report.mjs` rebuilds all 14 original courses from their snow and checks that the ground does not move.
+- `playtest/` races exported discs in the real game without a window. See its README. Agents and contributors should start with `AGENTS.md` in the repository.
 
 ## License
 

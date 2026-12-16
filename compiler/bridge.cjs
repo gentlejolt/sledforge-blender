@@ -79,6 +79,7 @@ function scene(c){
  for(const f of list)if(props.has(f.name.toLowerCase())||(!layout&&sceneryAsset(f.name)))mesh(f.name,unpack(f.bytes),8)
  const art=atlas(c,id),look=appearance(c),snow=items.find(t=>t.key==='Snowfield')
  snow.day=look.light;snow.night=look.dark;snow.surface=surfaceCodes(c,snow.points,snow.faces)
+ snow.ground=groundFaces(c,snow.points,snow.faces)
  return {items,images:decodeArt(art),budget:Math.min(spareSlots(art).length,spareSlots(atlas(c,id,'4')).length)}
 }
 function decodeArt(art){
@@ -106,7 +107,14 @@ function main(){
    check(same(p.nodes[0],start)&&p.nodes[1][1]>start[1]+500,'Keep the first point at the grid and leave heading north (+Y).')
    bin=compile(p,bin)
  }
+ let note=''
+ if(request.mesh){
+   const r=rebuild(bin,id,request.mesh)
+   bin=r.bin
+   note='Remodelled snow: '+r.changed+' ground points rebuilt'+(r.step>1?', colors simplified to fit the disc':'')
+ }
  const c=readCourse(bin,id),s=scene(c)
+ if(request.mesh)request.edits.Snowfield={points:s.items.find(t=>t.key==='Snowfield').points}
  if(!output)return process.stdout.write(JSON.stringify(s))
  const p={donorBin,id,newTrack:false,nodes:c.nodes,strokes:request.surfaces,assets:new Map(),objects:request.objects,swapSigns:request.swap}
  const list=entries(c.d),changes=[]
@@ -197,27 +205,49 @@ function main(){
    }
  }
  if(p.strokes.length)p.corners??={}
- if(p.appearance||p.paint||p.wild||p.strokes.length||changes.length||p.objects.length||request.zones.length)bin=compile(p,bin)
+ if(p.images||p.appearance||p.paint||p.wild||p.strokes.length||changes.length||p.objects.length||request.zones.length)bin=compile(p,bin)
  p.paint?.check()
  const after=readCourse(bin,id)
  if(p.images)for(const suffix of ['','4']){
    const keys=sprites(atlas(after,id,suffix)).map(t=>t.name)
    for(const key of Object.keys(p.images))check(keys.includes(key),'Texture missing '+key)
  }
- if(request.preview)return process.stdout.write(JSON.stringify(surfaceCodes(after,request.edits.Snowfield.points,c.faces)))
+ if(request.preview)return process.stdout.write(JSON.stringify(request.mesh?surfaceCodes(after,request.mesh.points,request.mesh.faces):surfaceCodes(after,request.edits.Snowfield.points,c.faces)))
  for(const [name,data] of p.assets){
    const saved=unpack(entries(after.d).find(f=>f.name===name).bytes)
    check(Buffer.compare(data,saved)===0,'Asset mismatch '+name)
  }
- check(!fs.existsSync(output),'Choose an unused BIN filename')
- const cue=output.slice(0,-4)+'.cue',original=source.replace(/ \(Track 01\)\.bin$/i,'.cue')
- let sheet
- if(original!==source&&fs.existsSync(original)){
-   check(!fs.existsSync(cue),'Choose an unused CUE filename')
-   sheet=fs.readFileSync(original,'utf8').replace(/^FILE "([^"]+)" /gm,(_,f)=>'FILE "'+(f===path.basename(source)?path.basename(output):path.relative(path.dirname(output),path.join(path.dirname(source),f)))+'" ')
- }
- fs.writeFileSync(output,bin,{flag:'wx'})
- if(sheet)fs.writeFileSync(cue,sheet,{flag:'wx'})
- console.log(sheet?cue:output)
+ if(request.check)return process.stdout.write(JSON.stringify({problems:report(after),note}))
+ const path=writeBuild(output,source,donorBin,bin,request.replace)
+ console.log(request.report?JSON.stringify({path,problems:report(after),note}):path)
+}
+const MARK='REM Made by SledForge'
+// A build shares its unchanged data with the source where the file system can clone files,
+// as on APFS, so it takes a few megabytes instead of 280. Elsewhere this is a normal copy.
+function writeBuild(output,source,original,bin,replace){
+ const cue=output.slice(0,-4)+'.cue',sheet=source.replace(/ \(Track 01\)\.bin$/i,'.cue')
+ check(path.resolve(output)!==path.resolve(source),'Choose a new BIN filename. The original disc is never changed.')
+ // Only builds that carry our mark may be replaced.
+ const ours=replace&&fs.existsSync(cue)&&fs.readFileSync(cue,'utf8').startsWith(MARK)
+ if(!ours)for(const f of [output,cue])check(!fs.existsSync(f),'Choose an unused filename. '+path.basename(f)+' already exists.')
+ let text='FILE "'+path.basename(output)+'" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
+ if(sheet!==source&&fs.existsSync(sheet))text=fs.readFileSync(sheet,'utf8').replace(/^FILE "([^"]+)" /gm,(_,f)=>'FILE "'+(f===path.basename(source)?path.basename(output):path.relative(path.dirname(output),path.join(path.dirname(source),f)))+'" ')
+ const temp=output+'.part'
+ try{
+   // Node cannot clone files on macOS (ENOSYS in version 26), but cp can.
+   if(process.platform!=='darwin'||require('node:child_process').spawnSync('/bin/cp',['-c',source,temp]).status)fs.copyFileSync(source,temp,fs.constants.COPYFILE_FICLONE)
+   fs.chmodSync(temp,0o644)
+   const file=fs.openSync(temp,'r+')
+   try{
+     for(let i=0;i<bin.length;i+=2352){
+       const a=bin.subarray(i,i+2352)
+       if(Buffer.compare(a,original.subarray(i,i+2352)))fs.writeSync(file,a,0,a.length,i)
+     }
+   }finally{fs.closeSync(file)}
+   check(Buffer.compare(fs.readFileSync(temp),bin)===0,'The written file does not match. Check the free disk space.')
+   fs.renameSync(temp,output)
+   fs.writeFileSync(cue,MARK+'\n'+text)
+ }finally{fs.rmSync(temp,{force:true})}
+ return cue
 }
 try{main()}catch(e){console.error(e.stack);process.exitCode=1}

@@ -38,11 +38,11 @@ function brush(P,x,z){
  return P.features?.length?designHeight(P,x,z,y,m):[round(clamp(y,-960,960)),m]
 }
 function terrain(P,open=false){
- let path=curve(P.nodes,open),verts=[],faces=[],W=43,H=42
+ let path=curve(P.nodes,open),verts=[],faces=[],W=id===12?37:55,H=gridRows,sx=26244/(W-1),sz=25116/(H-1)
  path.open=open
  const styled=P.style&&P.style!=='plain',kit=styled||P.sections?.length||P.bankSkin,skins=new Map(),tiles=[]
  for(let i=0;i<W;i++)for(let j=0;j<H;j++){
- let x=-6144+i*352,z=-7168+j*352,part=kit||open?pieceSample(P,path,x,z):null,r=part?.r??distance(x,z,path),t=clamp((r-P.width/2)/1190,0,1)
+ let x=-13122+Math.round(i*sx),z=-12558+Math.round(j*sz),part=kit||open?pieceSample(P,path,x,z):null,r=part?.r??distance(x,z,path),t=clamp((r-P.width/2)/1190,0,1)
  let [h,m,cut=0]=brush(P,x,z)
  tiles.push(part)
  h+=part?.lift||0
@@ -61,7 +61,7 @@ function terrain(P,open=false){
  if(i&&j){let a=i*H+j;faces.push([a-H-1,a-H,a-1],[a-1,a-H,a])}
  }
  function sample(x,z){
- let a=clamp((x+6144)/352,0,W-1.001),b=clamp((z+7168)/352,0,H-1.001),i=Math.floor(a),j=Math.floor(b),k=i*H+j
+ let a=clamp((x+13122)/sx,0,W-1.001),b=clamp((z+12558)/sz,0,H-1.001),i=Math.floor(a),j=Math.floor(b),k=i*H+j
  a-=i;b-=j
  let Y=n=>verts[n][1]
  return round(a+b<1?Y(k)*(1-a-b)+Y(k+H)*a+Y(k+1)*b:Y(k+H+1)*(a+b-1)+Y(k+1)*(1-a)+Y(k+H)*(1-b))
@@ -103,6 +103,7 @@ function readCourse(bin,id){
  let N=mesh.getUint32(0,true),M=mesh.getUint32(4,true),count=g.getInt32(4,true)
  let verts=Array.from({length:N},(_,k)=>[8,10,12].map(p=>mesh.getInt16(p+12*k,true)))
  let faces=Array.from({length:M},(_,k)=>[8,12,16].map(p=>mesh.getUint32(p+N*12+k*28,true)))
+ faces=faces.filter((f,i)=>(f.original=i,files.psx.raw[8+12*N+28*i+13]!==2))
  let nodes=Array.from({length:count},(_,k)=>[0x590,0x594].map(p=>g.getInt16(p+8*k,true)))
  let [w,h,x,z,size]=[0,4,8,12,16].map(p=>grid.getInt32(p,true)),W=(w+1)*4
  function surface(X,Z){let u=Math.round((X-x)/128)+2,t=Math.round((Z-z)/128)+2,k=t*W+u
@@ -151,13 +152,13 @@ function withGate(mesh,box,gate){
 }
 function writeMesh(G){
  let {verts,faces}=G,V=verts.length,F=faces.length
- let raw=new Uint8Array(8+12*V+28*F),v=view(raw),box=new Uint8Array(7392),b=view(box)
+ let raw=new Uint8Array(8+12*V+28*F),v=view(raw),box=new Uint8Array(12+4*54*52),b=view(box)
  v.setUint32(0,V,true);v.setUint32(4,F,true)
- ;[-8704,-3584,-9728,41,1,45].forEach((x,i)=>b.setInt16(i*2,x,true))
- let groups=Array.from({length:1845},()=>[])
+ ;[-13824,-3584,-13312,54,1,52].forEach((x,i)=>b.setInt16(i*2,x,true))
+ let groups=Array.from({length:54*52},()=>[])
  for(let f of faces){
  let [x,z]=[0,2].map(k=>f.reduce((a,i)=>a+verts[i][k],0)/3)
- groups[Math.floor((x+8704)/512)*45+Math.floor((z+9728)/512)].push(f)
+ groups[Math.floor((x+13824)/512)*52+Math.floor((z+13312)/512)].push(f)
  }
  verts.forEach(([x,y,z,m],i)=>{
  let k=8+12*i
@@ -176,7 +177,7 @@ function writeMesh(G){
  raw.set([0,0,...c,...a,u,w,...b,h,j,0,0,0,0],k+12)
  continue
  }
- let uv=f.map(a=>[(Math.floor(a/42)%2)*255,(a%42)*255%510]).flat()
+ let uv=f.map(a=>[(Math.floor(a/gridRows)%2)*255,(a%gridRows)*255%510]).flat()
  raw.set([0,1,uv[0],uv[1],uv[2],uv[3],83,78,uv[4],uv[5],48,49,0,0,0,0],k+12)
  }})
  return {psx:raw,npsx:raw,box,nbox:box}
@@ -193,8 +194,11 @@ function compile(P,bin){
  else if(G.lift)raw.clx=cornerCollision(C,raw.clx,G.lift,P)
  if(P.newTrack){
  check(P.nodes.length>=4,'Add at least four route points.')
- check(G.path.every(([x,z])=>x>=-5950&&x<=8400&&z>=-6940&&z<=7050),'Route leaves the snowfield. Move edge points inward.')
+ check(G.path.every(([x,z])=>Math.abs(x)<=12000&&Math.abs(z)<=11400),'Route leaves the snowfield. Move edge points inward.')
  Object.assign(raw,writeMesh(G))
+ C.W=216; C.size=216*208; C.x=-13568; C.z=-13056
+ raw.clx=new Uint8Array(24+2*C.size)
+ ;[53,51,C.x,C.z,C.size].forEach((v,i)=>view(raw.clx).setInt32(4*i,v,true))
  raw.nbox=raw.box.slice()
  const trees=P.style==='forest'?woodedBanks(P,G,readCourse(bin,1)):null
  for(let [mesh,box] of [['psx','box'],['npsx','nbox']]){
@@ -214,14 +218,15 @@ function compile(P,bin){
  b.setInt16(k+2,y-h,true)
  if(m>=0)raw[name].set(m===5?[84,183,255]:m===2?[204,158,244]:[230,248,255],k+8)
  }
- if(G.displace)groupFaces(raw[name],raw[name==='psx'?'box':'nbox'])
+ if(P.appearance)P.appearance(name,raw[name])
+ if(G.displace||P.reorder)groupFaces(raw[name],raw[name==='psx'?'box':'nbox'],P.nor?.(name),name==='psx'?28:32)
  }
  let grid=view(raw.clx),changed=0
  for(let i=0;!bent&&!G.lift&&i<C.size;i++){
  let k=20+i*2,a=grid.getInt16(k,true),x=C.x+(i%C.W-2)*128,z=C.z+(Math.floor(i/C.W)-2)*128
  let [h,m]=brush(P,x,z)
  if(P.newTrack){
- if(x< -6144||x>8640||z< -7168||z>7264){grid.setInt16(k,-26000,true);continue}
+ if(Math.abs(x)>13122||Math.abs(z)>12558){grid.setInt16(k,-26000,true);continue}
  if(m<0)m=distance(x,z,G.path)<=P.width*.5?0:1
  grid.setInt16(k,(G.sample(x,z)-24000)|m,true)
  }else if(a!==-26000&&a>=-28000&&a<=-18000){
@@ -232,7 +237,7 @@ function compile(P,bin){
  }}
  let game=view(raw.gam),n=game.getInt32(4,true),line=spaced(G.path,n)
  let routeChanged=P.newTrack||JSON.stringify(P.nodes)!==JSON.stringify(C.nodes)
- if(!P.newTrack)check(G.lift||bent||changed||routeChanged||P.objects?.length,'No changes on rideable ground.')
+ if(!P.newTrack&&!P.patch)check(G.lift||bent||changed||routeChanged||P.objects?.length,'No changes on rideable ground.')
  if(routeChanged){
  for(let lane=0;lane<4;lane++){
  let pts=P.newTrack?line.map(([x,z],i)=>{
@@ -265,12 +270,14 @@ function compile(P,bin){
  gate(21,[-5719,-1243,-1337,-4111,-105,-1177])
  }
  }
- let resources=P.objects?.length?placeObjects(P,G,C,bin,game):null
+ if(P.patch)P.patch(raw)
+ let resources=P.objects?.length?placeObjects(P,G,C,P.donorBin||bin,game):null
+ if(P.wild)resources=P.wild(resources)
  if(P.newTrack&&(slot!==9||P.style==='forest'||G.skins.size||P.objects?.some(o=>glacial(o.kind)))){
  let target=readCourse(bin,slot)
  customArchive(target,source,P,raw,resources,bin,new Set(G.skins.values()))
  l=target.l;d=target.d
- }else if(G.lift||bent||(!P.newTrack&&resources))flowArchive(C,P,raw,resources)
+ }else if(P.patch||G.lift||bent||(!P.newTrack&&resources))flowArchive(C,P,raw,resources)
  else{
  let group=Object.entries(files).sort((a,b)=>a[1].a-b[1].a),pos=group[0][1].a,last=group.at(-1)[1],end=last.a+last.b
  for(let j=1;j<group.length;j++){let f=group[j-1][1];check(group[j][1].a-f.a-f.b<4,'Unexpected archive layout')}
@@ -384,7 +391,7 @@ function pieceSample(p,path,x,z){
 }
 function tileUV(face,wide){
  const span=wide?3:1,uv=n=>Math.round(255*(1-Math.abs(n%(span*2)/span-1)))
- return face.map(i=>[uv(Math.floor(i/42)),uv(i%42)])
+ return face.map(i=>[uv(Math.floor(i/gridRows)),uv(i%gridRows)])
 }
 function validateKit(p){
  if(p.returnAt!==undefined)check(p.newTrack&&Number.isInteger(p.returnAt)&&p.returnAt>=2&&p.returnAt<=p.nodes.length,'Invalid finish point.')
@@ -427,6 +434,12 @@ function customArchive(target,source,p,raw,resources,bin,skins){
  file.bytes=pack(dst)
  }
  for(let f of list.slice(0,split))if(/world\d+\.nor$/i.test(f.name))f.bytes=new Uint8Array()
+ if(p.destination===12){
+ for(const f of list.slice(0,split)){
+ if(f.bytes[0]!==16||f.bytes[1]!==251||/world/i.test(f.name))continue
+ const smaller=pack(unpack(f.bytes))
+ if(smaller.length<f.bytes.length)f.bytes=smaller
+ }}
  const extras=resources?.extras||[]
  list.splice(split,0,...extras)
  const d=target.d,v=view(d),size=list.reduce((n,f)=>n+9+f.name.length,16)
@@ -484,7 +497,7 @@ function woodedBanks(p,g,c){
  const mesh=c.files.psx.raw,tiles=c.pineTiles??=c.faces.flatMap((f,i)=>{
  let local=f.map(k=>ids.indexOf(k))
  if(local.includes(-1))return []
- let off=8+12*c.verts.length+28*i+12
+ let off=8+12*c.verts.length+28*(f.original??i)+12
  return [{i,f:local,attrs:mesh.slice(off,off+16)}]
  })
  check(tiles.length===12,'Unexpected Pine Valley tree mesh.')
@@ -568,7 +581,8 @@ function cornerCollision(c,raw,lift,p){
  function edit(t,X,Z,layer=false){
  if(t===-26000||t>=-16384)return t
  const [h,m]=brush(p,X,Z)
- const value=((t&~7)-h-lift(X,Z,(t&~7)+24000))|(m<0?t&7:m)
+ const height=(t&~7)-h-lift(X,Z,(t&~7)+24000)
+ const value=height|(p.paint?p.paint.sample(X,Z,height+24000,m<0?t&7:m):(m<0?t&7:m))
  if(value===t)return t
  check((layer?value>=-32768:value> -26000)&&value!==-26000&&value< -16384,'Corner outside collision height range. Reduce its offset.')
  return value

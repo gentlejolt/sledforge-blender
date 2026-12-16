@@ -62,13 +62,15 @@ function moveMesh(bytes,bends,stride=12,rigid=false){
 }
 // Each spatial cell has two start indices. Textured and snow passes
 // retain complete 28-byte records, including UVs and material flags.
-function groupFaces(mesh,box){
+function groupFaces(mesh,box,nor,stride){
  let d=view(mesh),b=view(box),N=d.getUint32(0,true),M=d.getUint32(4,true),t=8+12*N
  let [x,z,w,h]=[0,4,6,10].map(k=>b.getInt16(k,true)),bins=Array.from({length:w*h},()=>[[],[]])
  check(box.length===12+4*w*h)
  for(let i=0;i<M;i++){
  let k=t+28*i,X=0,Z=0
- for(let j=0;j<3;j++){let q=8+d.getUint32(k+j*4,true)*12;X+=d.getInt16(q,true);Z+=d.getInt16(q+4,true)}
+ for(let j=0;j<3;j++){const idx=d.getUint32(k+j*4,true),special=mesh[k+13]===2&&nor
+ const bank=special?nor:d,q=special?idx*stride:8+idx*12
+ X+=bank.getInt16(q,true);Z+=bank.getInt16(q+4,true)}
  let u=clamp(Math.floor((X/3-x)/512),0,w-1),v=clamp(Math.floor((Z/3-z)/512),0,h-1)
  bins[u*h+v][mesh[k+13]===1?1:0].push(k)
  }
@@ -200,13 +202,15 @@ function flowArchive(c,p,raw,resources){
  for(let f of list.slice(0,split)){
  let found=names.find(([key,r])=>r.a===f.a&&r.b===f.bytes.length)
  if(found)f.bytes=pack(raw[found[0]])
+ else if(p.assets?.has(f.name))f.bytes=pack(p.assets.get(f.name))
  else if(p.bends?.length&&sceneryAsset(f.name)){
  let d=unpack(f.bytes);moveMesh(d,p.bends,8,/sig|sob/i.test(f.name));f.bytes=pack(d)
  }else if(f.bytes[0]===16&&f.bytes[1]===251){
  let d=unpack(f.bytes)
- if(resources&&/^world\d+\.psh$/i.test(f.name)){
+ if((resources||p.images)&&/^world\d+\.psh$/i.test(f.name)){
  let suffix=f.name==='world'+String(p.id).padStart(2,'0')+'4.psh'?'4':''
- propTextures(d,resources,suffix,p.id)
+ if(resources){if(layout)allocate(d,resources,suffix);else propTextures(d,resources,suffix,p.id)}
+ if(p.images)imprint(d,p.images)
  f.bytes=pack(d)
  continue
  }

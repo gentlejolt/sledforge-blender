@@ -17,6 +17,10 @@ The sampler at 0x3f7fc has a reference comparison in Storm JS tests/disc.test.js
 - The five suspension probes include two skis at X ±75, Z +80, two rear contacts at X ±45, Z −80, and a center probe. Outer probes sit 50 units below the origin and the center sits 20 below. Suspension travel is 32 units. Test both sides of a narrow chute, especially diagonal seams. A clear centerline alone does not guarantee a safe landing.
 - Landing prediction can report water before impact. Check actual contact for hazards. Material 4 identifies water. **Provisional in Storm JS** — skimming needs speed ≥25 simulation units/tick and a floor within 32 units of the shader. These numbers are tuning choices. Never bake them into disc exports. A decoded −2000 is treated as void in the port.
 
+- The count at +16 can be larger than width × height. Kodiak Canyon, Perilous Pass, Lost Peak and Super Snocross 5 keep refined samples past the end of the grid. Use the count, never width × height, to find the pair table. Elsewhere refined samples sit in grid corners that are otherwise empty, so new ground there would overwrite them.
+- The pair count is the 32-bit value at 20 + 2 × count. Pair zero is −26000, −26000, which means no ground.
+- Some snow is ridden on but never drawn, and some drawn snow overhangs the grid. Rebuilding collision from visible snow alone lost ground along the AI lanes on 10 of 14 courses. `compiler/rebuild.cjs` therefore keeps the original values wherever the snow has not changed. Rebuilding an unchanged course reproduces the sampled ground exactly on all 14.
+
 ### World geometry and art
 
 Use worldN.psx with worldN.nor by day, nworldN.psx with nworldN.nor at night. The world header gives vertex and face counts as two 32-bit words. World vertices occupy 12 bytes each. Faces occupy 28 bytes each.
@@ -84,3 +88,20 @@ The bounds test at 0x5a024 includes both edges. The recorded sled point is (orig
 Forced-wipeout box counts are 10 on Eagle Ridge, 5 on Glacial Grind, 25 on Goat’s Bluff, 16 on Perilous Pass and 38 on Lost Peak. No others were present on the stock disc. All 136 Glacial Grind water triangle centers lie within a forced-fall volume at riding height. Hard Pack and Super Snocross 5 have water but zero such boxes. A texture key or CLX material alone cannot distinguish these cases. When moving a bridge or filling a pit, check for invisible volumes left behind. Keep a dry launch free of those volumes.
 
 Sled contact at 0x4142c uses a radius of 68 per sled and the integer distance at 0x37b08 (largest absolute component plus one quarter of the sum of the others, rounded down). A vertical gap alone of 136 or more separates the centers. Test bridge clearance with riders on both levels and room for suspension travel.
+
+## Rebuilding a course from a new mesh
+
+- Vertex bytes +6, +7 and +11 are zero in every world mesh on the disc.
+- Faces can be reordered freely as long as the box table is rebuilt with them. Type 2 faces index the NOR bank, so they survive a new vertex list untouched.
+- All four AI lanes share one point count at GAM +4. Changing it works in the game.
+- A second surface needs to be more than 192 units below the first to be told apart. The engine stores both only from 256 units, about 2.6 Blender units.
+
+## Observed in the running game
+
+From `playtest/`, which runs the North American disc in PCSX-ReARMed. These are observations, not traced code.
+
+- The four sled records start at RAM 0xd8758, 0x530 bytes apart. Position is three 32-bit words. Two shorts at +0x11c and +0x120 give the X and Z of a point that turns with the sled, about 43 degrees off its heading.
+- Sleds are placed at the GAM starting grid, then drop onto the snow during the countdown.
+- Raising AI lanes to follow a new hill made no clear difference to whether the game's riders finished, on Kodiak Canyon, Perilous Pass and Super Snocross 2. X and Z seem to matter far more than height.
+- On Perilous Pass the riders sometimes jam around lap 0.37 to 0.57, on the original disc as well.
+- The sky only reaches a little below the horizon. Cresting a steep drop shows black under it, because distant snow is not drawn. Hide the far end of long descents with a bend, bank or rise.

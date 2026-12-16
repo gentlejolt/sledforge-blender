@@ -1436,6 +1436,258 @@ function facePaint(points,faces,marks){
 }
 
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Courses whose snow mesh was remodelled: new vertices and faces instead of moved ones.
+// Everything derived from the mesh is written again: both lighting variants, the
+// drawing cells, the collision field and, if their length changed, the AI lanes.
+const LAYER_GAP=192   // the game picks the lower surface when the sled is this far below the upper one
+
+// Which snow faces carry a sled: an upward face with collision at its own height.
+function groundFaces(c,points,faces){
+ const field=collisionField(c),d=view(c.files.clx.raw),pairs=24+2*c.size
+ return faces.map(f=>{
+   const [a,b,e]=f.map(i=>points[i]),[x,y,z]=seq(3,j=>(a[j]+b[j]+e[j])/3)
+   const u=[0,1,2].map(j=>b[j]-a[j]),v=[0,1,2].map(j=>e[j]-a[j])
+   const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]
+   if(Math.abs(n[1])<.25*Math.hypot(...n))return 0
+   let t=field.sample(x,z)
+   if(t===-26000)return 0
+   const heights=t>-26000?[t]:[0,2].map(o=>d.getInt16(pairs+(-26000-t)*4+o,true))
+   return +heights.some(h=>Math.abs((h&~7)+24000-y)<160)
+ })
+}
+function rebuildMesh(c,m,night,step){
+ const raw=c.files[night?'npsx':'psx'].raw,old=view(raw),N=old.getUint32(0,true),M=old.getUint32(4,true),table=8+12*N
+ const day=c.files.psx.raw,dv=view(day),dn=dv.getUint32(0,true),dayTable=8+12*dn
+ const a=worldInfo(day),b=night?worldInfo(raw):a,byKey=new Map(b.faces.map(f=>[f.key,f.k]))
+ // Regular faces in import order. Water and banners use a separate vertex bank and stay as they are.
+ const record=i=>{
+   const f=a.faces[i]
+   if(!f)return [day,a.faces[0].k,'']
+   const key=String.fromCharCode(day[f.k+18],day[f.k+19],day[f.k+22],day[f.k+23])
+   if(!night)return [day,f.k,key]
+   const k=b.faces[i]?.key===f.key?b.faces[i].k:byKey.get(f.key)
+   return k===undefined?[day,f.k,key]:[raw,k,key]
+ }
+ const special=seq(M,i=>table+28*i).filter(k=>raw[k+13]===2)
+ const n=m.points.length,out=new Uint8Array(8+12*n+28*(m.faces.length+special.length)),v=view(out)
+ v.setUint32(0,n,true);v.setUint32(4,m.faces.length+special.length,true)
+ const colors=night?m.night:m.day,soft=x=>step===1?x:Math.min(255,(x+step/2)&~(step-1))
+ m.points.forEach((p,i)=>{
+   const k=8+12*i
+   p.forEach((q,j)=>{check(Number.isInteger(q)&&Math.abs(q)<32768,'Snow vertex '+i+' is outside the map');v.setInt16(k+2*j,q,true)})
+   out.set(raw.subarray(14,16),k+6);out.set(colors[i].map(soft),k+8);out[k+11]=raw[19]
+ })
+ m.faces.forEach((f,i)=>{
+   const k=8+12*n+28*i,[src,at,was]=record(m.source[i])
+   f.forEach((q,j)=>v.setUint32(k+4*j,q,true))
+   out.set(src.subarray(at+12,at+28),k+12)
+   const key=m.keys[i]||was
+   if(key!==was){
+     check(/^[\x20-\x7e]{4}$/.test(key),'Invalid texture name')
+     out.set(Buffer.from(key.slice(0,2)),k+18);out.set(Buffer.from(key.slice(2)),k+22)
+     out[k+13]=key==='SN01'?1:0
+   }
+   ;[16,20,14].forEach((o,j)=>{out[k+o]=m.uv[i][2*j];out[k+o+1]=255-m.uv[i][2*j+1]})
+ })
+ special.forEach((k,i)=>out.set(raw.subarray(k,k+28),8+12*n+28*(m.faces.length+i)))
+ return out
+}
+// One box per 512 units, each listing the faces whose centers fall inside it.
+function rebuildCells(m,meshes,nor){
+ const low=j=>Math.floor(m.points.reduce((a,p)=>Math.min(a,p[j]),1e9)/512),high=j=>Math.floor(m.points.reduce((a,p)=>Math.max(a,p[j]),-1e9)/512)
+ const x=low(0),z=low(2),w=high(0)-x+1,h=high(2)-z+1
+ check(w*h<=6000,'The snow covers too wide an area')
+ return meshes.map((mesh,i)=>{
+   const box=new Uint8Array(12+4*w*h),v=view(box)
+   ;[x*512,low(1)*512,z*512,w,1,h].forEach((q,j)=>v.setInt16(2*j,q,true))
+   groupFaces(mesh,box,nor[i],i?32:28)
+   return box
+ })
+}
+// Heights of every rideable surface above each 128-unit grid corner, highest first.
+function surfaces({points,faces,ground,grip},X,Z,W,H){
+ const cells=Array.from({length:W*H},()=>[])
+ faces.forEach((f,i)=>{
+   if(!ground[i])return
+   const [a,b,c]=f.map(k=>points[k]),det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0])
+   if(!det)return
+   const span=(j,o,n)=>[Math.max(-2,Math.ceil((Math.min(a[j],b[j],c[j])-o)/128)),Math.min(n-3,Math.floor((Math.max(a[j],b[j],c[j])-o)/128))]
+   const [u0,u1]=span(0,X,W),[v0,v1]=span(2,Z,H)
+   for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++){
+     const x=X+128*u-a[0],z=Z+128*v-a[2],r=(x*(c[2]-a[2])-z*(c[0]-a[0]))/det,s=(z*(b[0]-a[0])-x*(b[2]-a[2]))/det
+     if(r< -1e-9||s< -1e-9||r+s>1+1e-9)continue
+     cells[(v+2)*W+u+2].push([a[1]+r*(b[1]-a[1])+s*(c[1]-a[1]),grip[i]])
+   }
+ })
+ // Smaller Y is higher. Adjacent faces share corners, so merge what is nearly the same height.
+ return cells.map(list=>{
+   list.sort((p,q)=>p[0]-q[0]||p[1]-q[1])
+   const top=list[0],under=list.find(p=>p[0]>top[0]+LAYER_GAP+64)
+   return under?[top,under]:list.slice(0,1)
+ })
+}
+// The collision field follows the visible snow. Corners where the snow has not changed keep the
+// original values, including ground the original course has but does not draw. Where two surfaces
+// cross, as on a bridge, both are stored so sleds can use either.
+function rebuildCollision(c,m){
+ check(m.ground.some(Boolean),'No rideable snow faces')
+ const old=view(c.files.clx.raw)
+ const original={points:c.verts.map(p=>p.slice(0,3)),faces:c.faces,ground:groundFaces(c,c.verts,c.faces),grip:surfaceCodes(c,c.verts,c.faces).map(q=>Math.max(0,q))}
+ const extent=({points,faces,ground},j)=>faces.reduce((r,f,i)=>ground[i]?f.reduce(([a,b],k)=>[Math.min(a,points[k][j]),Math.max(b,points[k][j])],r):r,[1e9,-1e9])
+ const fit=(lo,hi)=>{const o=Math.floor(lo/512)*512;return [o,Math.floor((hi-o)/512)+1]}
+ const axis=(j,origin,cells,limit)=>{
+   // Some original snow reaches past its collision grid. That alone is no reason to change the grid.
+   const [lo,hi]=extent(m,j),[a,b]=extent(original,j)
+   if(lo>=Math.min(a,origin)&&hi<=Math.max(b,origin+512*cells-1))return [origin,cells]
+   const own=fit(lo,hi),both=fit(Math.min(lo,origin),Math.max(hi,origin+512*cells-1))
+   check(own[1]<=limit,'The rideable snow is too large. Keep it within 384 by 327 Blender units.')
+   return both[1]<=limit?both:own
+ }
+ const [X,w]=axis(0,c.x,old.getInt32(0,true),75),[Z,h]=axis(2,c.z,old.getInt32(4,true),64)
+ const W=4*(w+1),H=4*(h+1),size=W*H
+ const field=collisionField(c),now=surfaces(m,X,Z,W,H)
+ const before=surfaces(original,X,Z,W,H)
+ const code=([y,g])=>{
+   const q=Math.round(y/8)*8
+   check(q>-1992&&q<7608,'Snow at Z '+(-y/100).toFixed(1)+' is outside the rideable height range of -76 to 19.9.')
+   return (q-24000)|g
+ }
+ const values=new Int16Array(size),pairs=[],seen=new Map()
+ let changed=0,layers=0
+ const store=(a,b)=>{
+   const key=a+','+b
+   if(!seen.has(key)){seen.set(key,pairs.length);pairs.push([a,b])}
+   layers++
+   return -26000-seen.get(key)
+ }
+ store(-26000,-26000);layers=0                        // index zero means no ground
+ const same=now.map((a,i)=>a.length===before[i].length&&a.every((p,j)=>Math.abs(p[0]-before[i][j][0])<2&&p[1]===before[i][j][1]))
+ // On the original grid, patch only the changed corners. That keeps the finer 64-unit cells
+ // elsewhere, unless new ground covers the spare corners where their samples are stored.
+ if(X===c.x&&Z===c.z&&W===c.W&&h===old.getInt32(4,true)&&!same.some((ok,i)=>!ok&&field.stored[i])){
+   const a=field.a,base=old.getInt32(20+2*c.size,true),extra=[],out=c.files.clx.raw.slice(),v=view(out)
+   const layer=(p,q)=>{
+     const key=p+','+q
+     if(!seen.has(key)){seen.set(key,base+extra.length);extra.push([p,q])}
+     return -26000-seen.get(key)
+   }
+   for(let i=0;i<size;i++){
+     if(field.stored[i])continue
+     const n=now[i]
+     if(!same[i]){changed++;v.setInt16(20+2*i,n.length===2?layer(code(n[0]),code(n[1])):n.length?code(n[0]):-26000,true)}
+     else if(a[i]>=-16384&&[i+1,i+W,i+W+1].some(j=>j<size&&!same[j]))v.setInt16(20+2*i,a[2*(a[i]+16384)],true)
+   }
+   check(base+extra.length<6760,'Too much snow is stacked on top of other snow')
+   if(!extra.length)return {raw:out,changed,layers:0}
+   const end=24+2*c.size+4*base,grown=new Uint8Array(end+4*extra.length),g=view(grown)
+   grown.set(out.subarray(0,end));g.setInt32(20+2*c.size,base+extra.length,true)
+   extra.forEach((p,i)=>p.forEach((q,j)=>g.setInt16(end+4*i+2*j,q,true)))
+   return {raw:grown,changed,layers:extra.length}
+ }
+ for(let i=0;i<size;i++){
+   const a=now[i]
+   if(same[i]){
+     const t=field.sample(X+128*(i%W-2),Z+128*(Math.floor(i/W)-2))
+     values[i]=t>=-26000?t:store(...[0,2].map(o=>old.getInt16(24+2*c.size+(-26000-t)*4+o,true)))
+     continue
+   }
+   changed++
+   values[i]=a.length===2?store(code(a[0]),code(a[1])):a.length?code(a[0]):-26000
+ }
+ check(pairs.length<6760,'Too much snow is stacked on top of other snow')
+ const out=new Uint8Array(24+2*size+4*pairs.length),v=view(out)
+ ;[w,h,X,Z,size].forEach((q,i)=>v.setInt32(4*i,q,true))
+ values.forEach((q,i)=>v.setInt16(20+2*i,q,true))
+ v.setInt32(20+2*size,pairs.length,true)
+ pairs.forEach((p,i)=>p.forEach((q,j)=>v.setInt16(24+2*size+4*i+2*j,q,true)))
+ return {raw:out,changed,layers}
+}
+function rebuildLanes(gam,lanes){
+ const g=view(gam),n=lanes[0].length
+ check(lanes.length===4&&lanes.every(l=>l.length===n),'Give all four AI lanes the same number of points')
+ check(n>=4&&n<=61,'AI lanes need 4 to 61 points')
+ g.setInt32(4,n,true)
+ lanes.forEach((lane,l)=>lane.forEach((p,i)=>{
+   const k=0x590+512*l+8*i,q=lane[(i+1)%n]
+   check(p[0]!==q[0]||p[2]!==q[2],'Overlapping AI waypoints')
+   p.forEach((a,j)=>g.setInt16(k+2*j,a,true))
+   g.setInt16(k+6,(Math.round(Math.atan2(q[0]-p[0],q[2]-p[2])*2048/Math.PI)<<4)|2,true)
+ }))
+}
+function rebuild(bin,id,m){
+ const c=readCourse(bin,id),list=entries(c.d)
+ const nor=['','n'].map(p=>{const f=list.find(f=>f.name===p+'world'+id+'.nor');return f?.bytes.length?view(unpack(f.bytes)):null})
+ const {raw:clx,...stats}=rebuildCollision(c,m)
+ // Fine color steps compress poorly. The console shows 8-step color, so coarser steps are a
+ // fair trade when the course would not fit its space on the disc.
+ for(const step of [1,4,8]){
+   const raw=Object.fromEntries(Object.entries(c.files).map(([k,f])=>[k,f.raw.slice()]))
+   raw.psx=rebuildMesh(c,m,false,step);raw.npsx=rebuildMesh(c,m,true,step)
+   ;[raw.box,raw.nbox]=rebuildCells(m,[raw.psx,raw.npsx],nor)
+   raw.clx=clx
+   if(m.lanes)rebuildLanes(raw.gam,m.lanes)
+   const fresh=readCourse(bin,id)
+   try{flowArchive(fresh,{id},raw,null)}
+   catch(e){
+     if(!/disc slot/.test(e.message)||step===8)throw /disc slot/.test(e.message)?Error('This course no longer fits its space on the disc. Remove some faces.'):e
+     continue
+   }
+   const out=bin.slice()
+   writeArchive(out,fresh)
+   const after=readCourse(out,id)
+   for(const k in raw)check(Buffer.compare(after.files[k].raw,raw[k])===0,'Readback mismatch '+k)
+   return {bin:out,step,...stats}
+ }
+}
+function writeArchive(out,{l,d}){
+ for(let i=0;i<d.length;i+=2048){
+   const j=(l+i/2048)*2352,s=out.subarray(j,j+2352),chunk=d.subarray(i,i+2048)
+   if(chunk.every((c,k)=>c===s[24+k]))continue
+   s.set(chunk,24);sector(s)
+ }
+}
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Look over a finished course for mistakes that compile fine but ride badly.
+// Original courses must come out clean, see tests/report.mjs.
+function heightsAt(c,field,x,z){
+ const t=field.sample(x,z),d=view(c.files.clx.raw)
+ if(t===-26000)return []
+ return (t>-26000?[t]:[0,2].map(o=>d.getInt16(24+2*c.size+(-26000-t)*4+o,true))).map(q=>(q&~7)+24000)
+}
+// Limits are looser than the worst original course. Super Snocross 3 starts its riders
+// 465 units under the snow and the game puts them on top.
+function report(c){
+ const field=collisionField(c),g=view(c.files.gam.raw),problems=[]
+ const pt=k=>[0,2,4].map(o=>g.getInt16(k+o,true)),add=(text,at)=>problems.push({text,at})
+ const near=([x,y,z])=>heightsAt(c,field,x,z).reduce((b,h)=>b===null||Math.abs(h-y)<Math.abs(b-y)?h:b,null)
+ for(let i=0;i<4;i++){
+   const p=pt(0x568+8*i),h=near(p)
+   if(h===null)add('Rider '+(i+1)+' starts where there is no snow',p)
+   else if(p[1]-h>600)add('Rider '+(i+1)+' starts under the snow',p)
+   else if(h-p[1]>900)add('Rider '+(i+1)+' starts high above the snow',p)
+ }
+ const n=g.getUint32(4,true)
+ for(let l=0;l<g.getUint32(0,true);l++){
+   let hole=0,first
+   for(let i=0;i<n;i++){
+     const a=pt(0x590+512*l+8*i),b=pt(0x590+512*l+8*((i+1)%n)),steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/64))
+     for(let s=0;s<steps;s++){
+       const p=a.map((q,j)=>Math.round(q+(b[j]-q)*s/steps))
+       if(near(p)!==null)hole=0
+       else{if(!hole++)first=p;if(hole===HOLE)add('AI lane '+(l+1)+' crosses a gap in the snow',first)}
+     }
+   }
+ }
+ const flags=seq(g.getUint32(24,true),i=>g.getUint8(0x1fa0+20*i+18))
+ if(!flags.includes(8))add('No finish trigger, so laps will not count',pt(0x568))
+ if(!flags.includes(16))add('No trigger arms the finish, so laps will not count',pt(0x568))
+ return problems
+}
+// 64-unit steps. Glacial Grind has a gap of about 2000 units, the longest on the original disc.
+const HOLE=40
+
+// SPDX-License-Identifier: GPL-3.0-or-later
 const fs=require('node:fs'),path=require('node:path')
 const request=JSON.parse(fs.readFileSync(0,'utf8'))
 const {id,source,layout,output}=request
@@ -1516,6 +1768,7 @@ function scene(c){
  for(const f of list)if(props.has(f.name.toLowerCase())||(!layout&&sceneryAsset(f.name)))mesh(f.name,unpack(f.bytes),8)
  const art=atlas(c,id),look=appearance(c),snow=items.find(t=>t.key==='Snowfield')
  snow.day=look.light;snow.night=look.dark;snow.surface=surfaceCodes(c,snow.points,snow.faces)
+ snow.ground=groundFaces(c,snow.points,snow.faces)
  return {items,images:decodeArt(art),budget:Math.min(spareSlots(art).length,spareSlots(atlas(c,id,'4')).length)}
 }
 function decodeArt(art){
@@ -1543,7 +1796,14 @@ function main(){
    check(same(p.nodes[0],start)&&p.nodes[1][1]>start[1]+500,'Keep the first point at the grid and leave heading north (+Y).')
    bin=compile(p,bin)
  }
+ let note=''
+ if(request.mesh){
+   const r=rebuild(bin,id,request.mesh)
+   bin=r.bin
+   note='Remodelled snow: '+r.changed+' ground points rebuilt'+(r.step>1?', colors simplified to fit the disc':'')
+ }
  const c=readCourse(bin,id),s=scene(c)
+ if(request.mesh)request.edits.Snowfield={points:s.items.find(t=>t.key==='Snowfield').points}
  if(!output)return process.stdout.write(JSON.stringify(s))
  const p={donorBin,id,newTrack:false,nodes:c.nodes,strokes:request.surfaces,assets:new Map(),objects:request.objects,swapSigns:request.swap}
  const list=entries(c.d),changes=[]
@@ -1634,27 +1894,49 @@ function main(){
    }
  }
  if(p.strokes.length)p.corners??={}
- if(p.appearance||p.paint||p.wild||p.strokes.length||changes.length||p.objects.length||request.zones.length)bin=compile(p,bin)
+ if(p.images||p.appearance||p.paint||p.wild||p.strokes.length||changes.length||p.objects.length||request.zones.length)bin=compile(p,bin)
  p.paint?.check()
  const after=readCourse(bin,id)
  if(p.images)for(const suffix of ['','4']){
    const keys=sprites(atlas(after,id,suffix)).map(t=>t.name)
    for(const key of Object.keys(p.images))check(keys.includes(key),'Texture missing '+key)
  }
- if(request.preview)return process.stdout.write(JSON.stringify(surfaceCodes(after,request.edits.Snowfield.points,c.faces)))
+ if(request.preview)return process.stdout.write(JSON.stringify(request.mesh?surfaceCodes(after,request.mesh.points,request.mesh.faces):surfaceCodes(after,request.edits.Snowfield.points,c.faces)))
  for(const [name,data] of p.assets){
    const saved=unpack(entries(after.d).find(f=>f.name===name).bytes)
    check(Buffer.compare(data,saved)===0,'Asset mismatch '+name)
  }
- check(!fs.existsSync(output),'Choose an unused BIN filename')
- const cue=output.slice(0,-4)+'.cue',original=source.replace(/ \(Track 01\)\.bin$/i,'.cue')
- let sheet
- if(original!==source&&fs.existsSync(original)){
-   check(!fs.existsSync(cue),'Choose an unused CUE filename')
-   sheet=fs.readFileSync(original,'utf8').replace(/^FILE "([^"]+)" /gm,(_,f)=>'FILE "'+(f===path.basename(source)?path.basename(output):path.relative(path.dirname(output),path.join(path.dirname(source),f)))+'" ')
- }
- fs.writeFileSync(output,bin,{flag:'wx'})
- if(sheet)fs.writeFileSync(cue,sheet,{flag:'wx'})
- console.log(sheet?cue:output)
+ if(request.check)return process.stdout.write(JSON.stringify({problems:report(after),note}))
+ const path=writeBuild(output,source,donorBin,bin,request.replace)
+ console.log(request.report?JSON.stringify({path,problems:report(after),note}):path)
+}
+const MARK='REM Made by SledForge'
+// A build shares its unchanged data with the source where the file system can clone files,
+// as on APFS, so it takes a few megabytes instead of 280. Elsewhere this is a normal copy.
+function writeBuild(output,source,original,bin,replace){
+ const cue=output.slice(0,-4)+'.cue',sheet=source.replace(/ \(Track 01\)\.bin$/i,'.cue')
+ check(path.resolve(output)!==path.resolve(source),'Choose a new BIN filename. The original disc is never changed.')
+ // Only builds that carry our mark may be replaced.
+ const ours=replace&&fs.existsSync(cue)&&fs.readFileSync(cue,'utf8').startsWith(MARK)
+ if(!ours)for(const f of [output,cue])check(!fs.existsSync(f),'Choose an unused filename. '+path.basename(f)+' already exists.')
+ let text='FILE "'+path.basename(output)+'" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
+ if(sheet!==source&&fs.existsSync(sheet))text=fs.readFileSync(sheet,'utf8').replace(/^FILE "([^"]+)" /gm,(_,f)=>'FILE "'+(f===path.basename(source)?path.basename(output):path.relative(path.dirname(output),path.join(path.dirname(source),f)))+'" ')
+ const temp=output+'.part'
+ try{
+   // Node cannot clone files on macOS (ENOSYS in version 26), but cp can.
+   if(process.platform!=='darwin'||require('node:child_process').spawnSync('/bin/cp',['-c',source,temp]).status)fs.copyFileSync(source,temp,fs.constants.COPYFILE_FICLONE)
+   fs.chmodSync(temp,0o644)
+   const file=fs.openSync(temp,'r+')
+   try{
+     for(let i=0;i<bin.length;i+=2352){
+       const a=bin.subarray(i,i+2352)
+       if(Buffer.compare(a,original.subarray(i,i+2352)))fs.writeSync(file,a,0,a.length,i)
+     }
+   }finally{fs.closeSync(file)}
+   check(Buffer.compare(fs.readFileSync(temp),bin)===0,'The written file does not match. Check the free disk space.')
+   fs.renameSync(temp,output)
+   fs.writeFileSync(cue,MARK+'\n'+text)
+ }finally{fs.rmSync(temp,{force:true})}
+ return cue
 }
 try{main()}catch(e){console.error(e.stack);process.exitCode=1}

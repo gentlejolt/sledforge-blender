@@ -1,0 +1,63 @@
+# Working on SledForge
+
+Notes for whoever picks this up next, human or agent. Update this file and `ENGINE-NOTES.md` as you learn things, in the same change as the code.
+
+## Map
+
+| Path | What it is |
+|---|---|
+| `sledforge/__init__.py`, `tools.py` | The Blender add-on: panel, import, export, painting |
+| `sledforge/remodel.py` | Snow and lanes whose topology changed, and Fit to snow |
+| `sledforge/engine.cjs` | **Generated.** Edit `compiler/*.cjs`, then run `python3 compiler/build.py` |
+| `compiler/` | The engine sources. They share one scope and are joined in the order listed in `build.py` |
+| `tests/*.py`, `smoke.py` | Blender tests against the packaged ZIP |
+| `tests/report.mjs` | Rebuilds all 14 original courses and checks that nothing moves |
+| `tests/storm-js/` | A separate disc reader, copied from the Storm JS port. Used to check the writer. Do not edit |
+| `playtest/` | Races exported discs in the real game, without a window |
+| `tracks/` | Custom tracks and the scripts that made them |
+| `ENGINE-NOTES.md` | File formats and game behavior, with evidence |
+
+Blender calls `engine.cjs` with one JSON request on stdin and reads JSON or a path back. One Blender unit is 100 game units. Blender `(x, y, z)` is game `(x, -z, y)`, so **game Y grows downward**.
+
+## Rules that matter
+
+- **Never commit game data.** No `.bin`, `.cue`, `.blend`, BIOS, saved state, or JSON extracted from the disc.
+- **Disc copies are 280 MB.** Use a temporary folder, keep one at a time and delete it straight away, also when a test fails.
+- Never write to the original BIN. The engine checks its SHA-256 and refuses to overwrite existing files.
+- An import followed by an untouched export must equal the original disc byte for byte, on all 14 courses.
+- The user is new to Blender. Anything they must do should be a button with a plain message.
+
+## How to check a change
+
+Set `STORM_BIN` to the original Track 01 BIN first.
+
+1. `python3 compiler/build.py`
+2. `blender --background --factory-startup --python-exit-code 1 --python tests/full.py`, with `ALL_SLOTS=1` before a release. Tests run the ZIP, so build first.
+3. The same for `tests/remodel.py`, then `node tests/report.mjs`.
+4. `python3 playtest/suite.py [filter]` with `SLED_EMU` set. See `playtest/README.md`. File checks cannot tell you whether a race can be finished. This can.
+
+## How an export flows
+
+1. `export()` collects edits by `sf_key`. `remodel.request()` decides whether snow or lanes changed topology.
+2. If not, points are moved in the original files and their fine collision detail survives (`compile` in `model.cjs`).
+3. If so, the request carries a `mesh`. `rebuild.cjs` first writes a course with the new snow, then the normal path applies props, triggers and the rest to that. Imported faces carry `SF Source`, `SF Ground` and `SF Base Grip` attributes, which Blender copies to new faces.
+4. `report.cjs` looks for problems. Its limits are calibrated so that all 14 original courses come out clean. Keep it that way.
+5. `writeBuild` clones the source and patches changed sectors. It only replaces files whose CUE starts with `REM Made by SledForge`.
+
+## Known limits and ideas
+
+- The minimap and menu name stay those of the replaced course.
+- Courses 12 to 14 have not been raced, because the saved state has them locked.
+- The user clicked Play with DuckStation on a Mac and it worked (2026-12-16, before the button was renamed and its emulator search rewritten). Windows paths in `find_emulator` are a best guess. Nothing has been tested on Windows, Linux or a console.
+- The emulator path lives in the add-on preferences, so it is never saved into a shared `.blend`.
+- Water, banners and existing props still need their original point counts.
+- No warning yet for long open descents that show black.
+
+## Lessons
+
+- **Measure claims.** Node's `COPYFILE_FICLONE` silently made full 280 MB copies on macOS. Only free space showed it.
+
+- **Compare with the original course before blaming the exporter.** Riders jam in tight spots on some stock courses too, depending on traffic. `playtest.py --wait` reshuffles the race.
+- The playtest autopilot never brakes, so it often gets stuck on mountain courses. The verdict comes from the game's three own riders.
+- Blender returns 180 degrees as either sign. Compare headings modulo 4096, or untouched courses change.
+- The compiler began as the engine of a web editor, so some functions serve features Blender does not expose, such as `bends`, `features` and `sections`.
