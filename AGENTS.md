@@ -17,6 +17,7 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | `tests/report.mjs` | Rebuilds all 14 original courses and checks that nothing moves, also where riders return after a crash |
 | `tests/storm-js/` | A separate disc reader, copied from the Storm JS port. Used to check the writer. Do not edit |
 | `playtest/` | Races exported discs in the real game, without a window |
+| `docs/` | Picture how-tos. Screenshots are fine here, extracted game files are not. Retake them when the panel changes |
 | `ENGINE-NOTES.md` | File formats and game behavior, with evidence |
 
 Blender calls `engine.cjs` with one JSON request on stdin and reads JSON or a path back. One Blender unit is 100 game units. Blender `(x, y, z)` is game `(x, -z, y)`, so **game Y grows downward**.

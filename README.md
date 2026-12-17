@@ -2,6 +2,17 @@
 
 Create and remix tracks for the PlayStation game Sled Storm in Blender. Import an original course, sculpt its snow, edit racing lines and place objects, then export a new disc image for testing.
 
+| | |
+|---|---|
+| ![Racing past an oil rig model beside the trail](docs/game-models.jpg) | ![Racing through a cave on a new road](docs/game-cave.jpg) |
+| ![Snowmen beside a grassy trail](docs/game-snowmen.jpg) | ![A block of ice spikes that splits the road](docs/game-ice.jpg) |
+
+Tracks made with SledForge, running in the game.
+
+![A new road being laid in Blender](docs/blender-road.jpg)
+
+**New here?** [Install it](#install), then follow the [how-tos with pictures](docs/HOW-TO.md).
+
 **Status:** Experimental, and ready for adventurous track makers. New and remixed tracks have been raced to the finish in an emulator, with all four riders.
 
 | | Tested | Not tested yet |
@@ -29,7 +40,7 @@ The repository and add-on contain no game disc or extracted game assets. The add
 3. In Blender, open **Edit → Preferences → Add-ons**, open the menu at the upper right, choose **Install from Disk**, and select the ZIP. Enable SledForge.
 4. Open a clean scene. In the 3D viewport press **N** and select the **SledForge** tab.
 
-For detailed Windows setup and troubleshooting, see the [guide](GUIDE.md).
+For detailed Windows setup and troubleshooting, see the [guide](GUIDE.md). For pictures of each step, see the [how-tos](docs/HOW-TO.md).
 
 ## First track
 
