@@ -29,7 +29,7 @@ Select **Snowfield** in Terrain. Use **Tab** for Edit Mode and **3** on the numb
 
 ## Lay a new road
 
-This builds a whole new track in the style of the course you imported, with its own walls, caves and scenery.
+This builds a whole new track in the style of the course you imported, with its own walls, caves and scenery. It is optional. To design everything by hand, skip it and see **Remodel the snow**. You can also build a rough road first and shape it by hand afterwards.
 
 1. Choose a course and press **Import disc course**. Scroll down to **Road** and press **Start a road**. A line appears along the old route.
 2. Press **Edit the line**. Click a point and press **G** to move it, or **G Z** to raise and lower it. **Alt + S** makes the road wider or narrower at that point. **Ctrl + T** tilts it. To add a point, select two neighbors, right-click and choose **Subdivide**. Press **Tab** when done. Keep the start where it was, because the camera flight before the race always looks there.
@@ -79,7 +79,7 @@ Return to Object Mode. Pick a bank style and trail width in game units, then **B
 
 ## Remodel the snow
 
-You can change the shape of Snowfield itself on any course, not just move its points.
+You can change the shape of Snowfield itself on any course, not just move its points. A whole track can be made this way, without the road builder. If your route leaves the old one, also move the four AI lanes, the starts, the finish triggers and the banner, or keep the start where it is.
 
 - **Add detail.** In Edit Mode, select faces and use **Subdivide**, **Loop Cut** or **Knife**, then raise the new points. New faces keep the texture and grip of the face they came from.
 - **Build something new.** Extrude edges, or duplicate faces with **Shift + D** and move them. A deck at least 3 units above other snow becomes a bridge with a rideable level below.

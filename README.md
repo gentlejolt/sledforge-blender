@@ -42,7 +42,7 @@ For detailed Windows setup and troubleshooting, see the [guide](GUIDE.md).
 
 To add a model of your own, such as a lighthouse or a billboard, bring it in with **File → Import**, select it and press **Add selected model at 3D cursor**.
 
-To build a new track, import a course and press **Start a road**. Bend the line, drop jumps, chasms, caves and other pieces on it, and press **Build road**. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.
+To build a new track, import a course and press **Start a road**. Bend the line, drop jumps, chasms, caves and other pieces on it, and press **Build road**. The road builder is optional, and you can shape everything by hand instead. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.
 
 To play a track somebody shared, choose your Track 01 BIN, press **Apply track patch** and pick the `.sledpatch` file. You do not need to import a course.
 
