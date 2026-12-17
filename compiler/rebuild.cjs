@@ -165,8 +165,24 @@ function rebuildCollision(c,m){
  pairs.forEach((p,i)=>p.forEach((q,j)=>v.setInt16(24+2*size+4*i+2*j,q,true)))
  return {raw:out,changed,layers}
 }
+// Recovery boxes, 16 bytes each: two corners, then the lane and point where a rider who crashes
+// inside is put back. Without a box the game takes the nearest lane point.
+function recoveryBoxes(gam){
+ const g=view(gam)
+ return seq(g.getInt32(36,true),i=>{
+   const k=0x2990+16*i,q=seq(8,j=>g.getInt16(k+2*j,true))
+   return {k,lo:q.slice(0,3),hi:q.slice(3,6),lane:q[6],point:q[7]}
+ })
+}
+// On a new road the old boxes would send riders to whatever point now has that number.
+function dropRecovery(gam){
+ const n=recoveryBoxes(gam).length
+ gam.fill(0,0x2990,0x2990+16*n)
+ view(gam).setInt32(36,0,true)
+}
 function rebuildLanes(gam,lanes){
  const g=view(gam),n=lanes[0].length
+ const boxes=recoveryBoxes(gam).map(b=>({...b,home:seq(3,j=>g.getInt16(0x590+512*b.lane+8*b.point+2*j,true))}))
  check(lanes.length===4&&lanes.every(l=>l.length===n),'Give all four AI lanes the same number of points')
  check(n>=4&&n<=61,'AI lanes need 4 to 61 points')
  g.setInt32(4,n,true)
@@ -176,6 +192,11 @@ function rebuildLanes(gam,lanes){
    p.forEach((a,j)=>g.setInt16(k+2*j,a,true))
    g.setInt16(k+6,(Math.round(Math.atan2(q[0]-p[0],q[2]-p[2])*2048/Math.PI)<<4)|2,true)
  }))
+ // Points have new numbers, so find the one that is now where riders used to be put back.
+ for(const {k,lane,home} of boxes){
+   const far=lanes[lane].map(p=>Math.hypot(...p.map((a,j)=>a-home[j])))
+   g.setInt16(k+14,far.indexOf(Math.min(...far)),true)
+ }
 }
 function rebuild(bin,id,m){
  const c=readCourse(bin,id),list=entries(c.d)
@@ -188,6 +209,7 @@ function rebuild(bin,id,m){
    raw.psx=rebuildMesh(c,m,false,step);raw.npsx=rebuildMesh(c,m,true,step)
    ;[raw.box,raw.nbox]=rebuildCells(m,[raw.psx,raw.npsx],nor)
    raw.clx=clx
+   if(m.road)dropRecovery(raw.gam)
    if(m.lanes)rebuildLanes(raw.gam,m.lanes)
    const fresh=readCourse(bin,id)
    try{flowArchive(fresh,{id},raw,null)}

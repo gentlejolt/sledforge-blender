@@ -43,6 +43,7 @@ function imprint(d,images){
      map.set(v,j)
    }
    d.set(Buffer.from(key),t.k)
+   ownPalette(d,t)
    palette.forEach((v,i)=>view(d).setUint16(t.pal+16+2*i,v,true))
    colors.forEach((v,i)=>{
      const k=t.p+16+Math.floor(i/t.w)*stride+((i%t.w)>>1)

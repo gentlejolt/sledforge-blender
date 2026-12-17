@@ -148,6 +148,7 @@ def request(root,items):
     recut=any(topology(o.data)!=o.get('sf_topology') for o in lanes)
     if not changed(field) and not recut and not pieces(root):return None,None
     mesh,tops,faces=whole(root)
+    mesh['road']='sf_line' in root      # the route is new, so nothing tied to the old one applies
     if recut:mesh['lanes']=[lane(o) for o in lanes]
     return mesh,(tops,faces)
 
@@ -197,9 +198,18 @@ def fit(s):
             o.data.update()
         elif kind in ('start','zone') or (item and 'ref' in item):
             if not item:continue
+            place=o.matrix_world.translation if o.type=='EMPTY' else sum((o.matrix_world@v.co for v in o.data.vertices),Vector())/len(o.data.vertices)
+            # Build road puts starts and gates at its own heights, and unused triggers out of reach.
+            # Lifting those back would leave invisible wipeouts on the new road.
+            if 'sf_gap' in o or (kind=='zone' and 'sf_line' in root):
+                if 'sf_gap' not in o:continue
+                level=now.near(Vector((place.x,place.y,place.z-o['sf_gap'])))
+                d=0 if level is None else level+o['sf_gap']-place.z
+                if abs(d)>.02:
+                    o.location.z+=d;moved+=1
+                continue
             pts=[xyz(p) for p in item['points']]
             home=sum(pts,Vector())/len(pts)
-            place=o.matrix_world.translation if o.type=='EMPTY' else sum((o.matrix_world@v.co for v in o.data.vertices),Vector())/len(o.data.vertices)
             if before.near(home) is None:continue
             d=shift(place,home,0)
             if abs(d)>.02:

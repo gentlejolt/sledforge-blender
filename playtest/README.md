@@ -9,6 +9,10 @@ python3 playtest/playtest.py "My Run.cue" --slot 9 --laps 3 --shots race.png
 
 `suite.py` exports a range of tracks, races each one and deletes it. It also needs `STORM_BIN`. Add a filter to run part of it, for example `suite.py "new|hill 9"`.
 
+`--every 2` takes a picture every two seconds instead of ten. Look at them, because the verdict says nothing about how a track looks.
+
+The autopilot never brakes and can get stuck. After three seconds without progress it is put back on the racing line, farther along each time, so pictures cover the whole lap. `rescues` in the result counts how often. It does not affect the verdict.
+
 ## The emulator folder
 
 Nothing in it may be committed.

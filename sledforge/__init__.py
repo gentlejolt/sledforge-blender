@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-bl_info = {"name":"SledForge • PS1 Track Workshop","blender":(4,3,0),"version":(0,4,1),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
+           "blender":(4,3,0),"version":(0,4,2),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
@@ -11,24 +12,48 @@ initial=[[-4900,-2180],[-4900,4300],[-9250,7400],[-7450,10000],[-1380,9300],[180
 animals={'bear':0,'ram':2,'wolf':3}
 palette=dict(bear='Bear path',ram='Ram path',wolf='Wolf path',snow='Snowman',igloo='Igloo',rabbit='Rabbit crossing',danger='Danger sign',sign='Caution sign',barrel='Barrel',shard='Ice shard',pit='Wipeout box',ice='Ice grip',slush='Water / slush',powder='Powder grip',snowpack='Packed trail')
 def options(d):return [(k,v,'') for k,v in d.items()]
+def is_track(c):return 'sf_request' in c or 'sf_draft' in c
+def switched(s,c):
+    """Another track became active. Show only that one, and bring back its own output file."""
+    if not s.root:return
+    for other in bpy.data.collections:
+        if is_track(other):other.hide_viewport=other!=s.root
+    if s.root.get('sf_output'):s.output=s.root['sf_output']
+def renamed(s,c):
+    if s.root:s.root['sf_output']=s.output
 class Settings(bpy.types.PropertyGroup):
     tile:IntProperty(default=0)
     bank:EnumProperty(name='Source',items=options({'0':'On this track',**{str(i+1):n for i,n in enumerate(courses)},'15':'My images'}))
     grip:EnumProperty(name='Grip',items=options({str(i):n for i,n in enumerate(tools.names)}))
-    source:StringProperty(name='Track 01 BIN',subtype='FILE_PATH')
+    source:StringProperty(name='Track 01 BIN',description='Track 01 of your own original USA/Canada disc. It is only read, never changed',subtype='FILE_PATH')
     slot:EnumProperty(name='Course',items=options({str(i+1):v for i,v in enumerate(courses)}))
-    output:StringProperty(name='New BIN',subtype='FILE_PATH')
+    output:StringProperty(name='New BIN',description='The disc copy to write. Each track remembers its own',subtype='FILE_PATH',update=renamed)
     kind:EnumProperty(name='Place',items=options(palette))
     style:EnumProperty(name='Banks',items=options(dict(glacier='Glacier',forest='Pine forest',rally='Snow rally',canyon='Canyon',plain='Plain')))
     width:IntProperty(name='Trail width',min=850,max=2100,default=1340)
-    swap:BoolProperty(name='Replace signs if full',default=False)
+    swap:BoolProperty(name='Replace signs if full',description='When a course has no room for more objects, use the places of its own signs',default=False)
     bit:EnumProperty(name='Road piece',items=options(road.KINDS))
-    root:bpy.props.PointerProperty(type=bpy.types.Collection,poll=lambda self,v:'sf_request' in v or v.get('sf_draft',False)==True)
+    root:bpy.props.PointerProperty(type=bpy.types.Collection,poll=lambda self,v:is_track(v),update=switched)
+
+def disc(path):
+    """The original BIN, or a plain explanation of what is wrong with the choice."""
+    if not path:raise ValueError('Choose your Track 01 BIN first')
+    p=Path(bpy.path.abspath(path)).resolve()
+    if p.suffix.lower()=='.cue':raise ValueError('Choose the Track 01 BIN file, not the CUE')
+    if not p.is_file():raise ValueError('Cannot find '+(p.name or str(p))+'. Choose your Track 01 BIN again.')
+    return str(p)
+
+def ready(s):
+    if not s.root or 'sf_request' not in s.root:raise ValueError('Import a course first')
 
 def run(**data):
+    # The disc may have moved since the import, or the project may come from another computer.
+    # The engine checks the contents, so the BIN chosen in the panel is always as good.
+    if not Path(data['source']).is_file():data['source']=disc(bpy.context.scene.sf.source)
     node=shutil.which('node') or next((p for p in ['/opt/homebrew/bin/node','/usr/local/bin/node'] if Path(p).is_file()),None)
-    if not node:raise ValueError('Install Node.js 22+ to run the SledForge writer')
-    result=subprocess.run([node,str(Path(__file__).with_name('engine.cjs'))],input=json.dumps(data),capture_output=True,encoding="utf-8")
+    if not node:raise ValueError('Install Node.js 22 or newer, then restart Blender')
+    result=subprocess.run([node,str(Path(__file__).with_name('engine.cjs'))],input=json.dumps(data),capture_output=True,encoding="utf-8",
+                          creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))      # no console flashing up on Windows
     if result.returncode:
         # Node prints its own lines around the message, so look for the error itself.
         lines=[l for l in result.stderr.splitlines() if l.strip()] or ['The SledForge engine stopped without a message']
@@ -150,7 +175,7 @@ def layout_points(o):
 
 def load(ctx,draft=False):
     s=ctx.scene.sf
-    source=str(Path(bpy.path.abspath(s.source)).resolve())
+    source=disc(s.source)
     slot=int(s.slot)
     layout=None
     if draft:
@@ -170,7 +195,13 @@ def load(ctx,draft=False):
             tools.init(o,item)
             remodel.tag(o.data,item)
     root['sf_budget']=data['budget']
-    if not s.output:s.output=str(Path(source).with_name(re.sub(r'[^\w ]','',courses[slot-1])+' Custom.bin'))
+    # Each import is a track of its own and must not write over the build of another one.
+    home=Path(bpy.path.abspath(s.output)).parent if s.output else Path(source).parent
+    name=re.sub(r'[^\w ]','',courses[slot-1])+' Custom'
+    taken={c.get('sf_output') for c in bpy.data.collections}
+    files=(home/(name+(f' {n}' if n>1 else '')+'.bin') for n in range(1,1000))
+    if s.root and not s.root.get('sf_output'):s.root['sf_output']=s.output      # tracks from before 0.4.2
+    root['sf_output']=str(next(f for f in files if not f.exists() and str(f) not in taken))
     tools.thumbnail(root,0,data['images'],mats)
     s.bank='0'
     s.tile=0
@@ -179,7 +210,6 @@ def load(ctx,draft=False):
 
 def activate(ctx,root,o):
     s=ctx.scene.sf
-    if s.root:s.root.hide_viewport=True
     s.root=root
     ctx.view_layer.update()
     bpy.ops.object.select_all(action='DESELECT')
@@ -234,7 +264,7 @@ def export(s,preview=False,check=False):
 def strays(s):
     """Visible meshes that look like part of the track but will not be written."""
     found=[]
-    tracks=[c for c in bpy.data.collections if 'sf_request' in c or 'sf_draft' in c]
+    tracks=[c for c in bpy.data.collections if is_track(c)]
     tagged={o for c in tracks for o in c.all_objects if o.get('sf_key')}
     for o in bpy.context.scene.objects:
         if o.type=='MESH' and o not in tagged and o.visible_get():
@@ -299,10 +329,24 @@ def place_prop(c,s):
     o['sf_key']=kind
     o['sf_preview']=kind
     o.location=c.scene.cursor.location
+    # Signs are flat and read backwards from behind, so turn everything toward oncoming riders.
+    try:
+        lane=road.lane_line(s.root)
+        o.rotation_euler.z=lane.heading(lane.find(o.location)[0])+(math.pi/2 if kind=='igloo' else -math.pi/2)
+    except ValueError:pass      # a lane that is being reshaped has no direction yet
     o.lock_scale=(True,)*3
     o.lock_rotation=(True,True,False)
     return o
 
+HELP=dict(
+    load='Read the chosen course from your disc into a new track',
+    draft='Draw a loop in top view and build a flat course from it',
+    generate='Build a new course along the loop. Building again starts another track',
+    place='Put the chosen object at the 3D cursor. Shift + right-click moves the cursor',
+    fit='Move lanes, starts, triggers, wildlife and original props back to their height above the snow. Safe to repeat',
+    check='Build the track in memory and list anything that would ride badly. Writes no file',
+    export='Write a playable copy of your disc with this track on it. Your original is never changed',
+    play='Open the latest disc copy of this track in your emulator')
 class Workshop(bpy.types.Operator):
     bl_idname='sled.workshop'
     bl_label='SledForge'
@@ -310,9 +354,12 @@ class Workshop(bpy.types.Operator):
     action:StringProperty()
     @classmethod
     def poll(cls,c):return c.mode=='OBJECT'
+    @classmethod
+    def description(cls,c,p):return HELP.get(p.action,'')
     def execute(self,c):
         s=c.scene.sf
         try:
+            if self.action not in ('load','draft','generate'):ready(s)
             if self.action=='draft':
                 root=collection('SledForge • Draw route',c.scene.collection)
                 root['sf_draft']=True
@@ -426,6 +473,7 @@ class Panel(bpy.types.Panel):
         for note in found.get('notes',[]):box.label(text=note,icon='INFO')
         for i,p in enumerate(found.get('problems',[])[:8]):
             box.operator('sled.show',text=p['text'],icon='ERROR',emboss=False).index=i
+        if len(found.get('problems',[]))>8:box.label(text=f"and {len(found['problems'])-8} more")
         box.prop(s,'output')
         button('export','Write disc copy')
         prefs=preferences()

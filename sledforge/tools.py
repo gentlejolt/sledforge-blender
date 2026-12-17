@@ -159,16 +159,25 @@ def payload(root,images_only=False):
     return data
 
 class ImportImage(bpy.types.Operator):
+    """Add a picture of your own to the palette. High contrast shapes work best"""
     bl_idname='sled.image'
     bl_label='Import texture'
     bl_options={'UNDO'}
     filepath:StringProperty(subtype='FILE_PATH')
+    filter_glob:StringProperty(default='*.png;*.jpg;*.jpeg;*.bmp;*.tga',options={'HIDDEN'})
     def invoke(self,c,event):
         c.window_manager.fileselect_add(self)
         return {'RUNNING_MODAL'}
     def execute(self,c):
         s=c.scene.sf
-        image=bpy.data.images.load(self.filepath,check_existing=False)
+        from . import ready
+        try:
+            ready(s)
+            image=bpy.data.images.load(self.filepath,check_existing=False)
+            if not image.size[0]:raise ValueError('This file is not a picture Blender can read')
+        except (ValueError,RuntimeError) as e:
+            self.report({'ERROR'},str(e).strip().removeprefix('Error: '))
+            return {'CANCELLED'}
         if max(image.size)>128:
             ratio=128/max(image.size)
             image.scale(*[max(1,round(x*ratio)) for x in image.size])
@@ -179,16 +188,26 @@ class ImportImage(bpy.types.Operator):
         s.tile=len(s.root.sf_tiles)-1
         return {'FINISHED'}
 
+HELP=dict(
+    textures='Show the snow with its textures',bank='Read the textures of this course from your disc',
+    tile='Put the chosen texture on the selected faces',uv='Lay the texture squarely on each selected face',
+    surface='Make the selected faces ride like the chosen surface',clear='Give the selected faces their original grip back',
+    refresh='Build the ground in memory and color each face by the grip the game will use',
+    litday='Show textures and daylight together',litnight='Show textures and night light together',
+    **{'SF Day':'Show the daylight colors, ready for Vertex Paint','SF Night':'Show the night colors, ready for Vertex Paint','SF Grip':'Show where the snow is packed, powder, ice or slush'})
 class Paint(bpy.types.Operator):
     bl_idname='sled.paint'
     bl_label='SledForge terrain'
     bl_options={'UNDO'}
     action:StringProperty()
+    @classmethod
+    def description(cls,c,p):return HELP.get(p.action,'')
     def execute(self,c):
-        from . import run,export
+        from . import run,export,ready
         s=c.scene.sf
         mode=self.action
         try:
+            ready(s)
             o=terrain(s.root)
             if mode=='clear':
                 mesh,ids,editing=selected(c,s)

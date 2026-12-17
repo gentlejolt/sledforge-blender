@@ -3,6 +3,7 @@
 //   l<file>            load a saved state
 //   <keys> <frames>    hold buttons (libretro bit mask) and run
 //   t                  print x y z and a heading point for each of the four sleds
+//   p<x>,<y>,<z>      put the player's sled there
 //   i<file>            write the current picture as PPM
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,7 +75,7 @@ int main(int argc,char **argv){
   struct game game={.path=argv[1]};
   if(!((bool(*)(void*))find("retro_load_game"))(&game)){fprintf(stderr,"cannot load %s\n",argv[1]);return 2;}
   void (*run)(void)=find("retro_run");
-  const uint8_t *ram=((void*(*)(int))find("retro_get_memory_data"))(2);
+  uint8_t *ram=((void*(*)(int))find("retro_get_memory_data"))(2);
   char op[1024];
   while(scanf("%1023s",op)==1){
     if(*op=='l'){
@@ -92,6 +93,11 @@ int main(int argc,char **argv){
         printf("%d %d %d %d %d ",p[0],p[1],p[2],q[0],q[2]);
       }
       puts("");fflush(stdout);
+    }else if(*op=='p'){
+      // The working position is 64 times finer. The game derives the record read by 't' from it.
+      int32_t *p=(int32_t*)(ram+0xd883c);int x,y,z;
+      if(sscanf(op+1,"%d,%d,%d",&x,&y,&z)!=3)return 5;
+      p[0]=x*64;p[1]=y*64;p[2]=z*64;
     }else if(*op=='i'){
       FILE *f=fopen(op+1,"wb");if(!f)return 4;
       fprintf(f,"P6\n%u %u\n255\n",width,height);fwrite(image,3,width*height,f);fclose(f);

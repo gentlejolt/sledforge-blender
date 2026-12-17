@@ -12,13 +12,13 @@ import sledforge as sf
 sf.register()
 s=bpy.context.scene.sf;road=sf.road;op=bpy.ops.sled.workshop;build=bpy.ops.sled.road;cursor=bpy.context.scene.cursor
 s.source=os.environ['STORM_BIN']
-folder=tempfile.TemporaryDirectory(prefix='sledforge-');s.output=folder.name+'/test.bin'
+folder=tempfile.TemporaryDirectory(prefix='sledforge-')
 PIECES=[(.12,'jump',{}),(.2,'rollers',{}),(.3,'split',{}),(.42,'cave',{}),(.55,'table',{}),(.65,'pinch',{}),(.72,'arch',{}),(.82,'jump',dict(gap=6)),(.9,'banks',dict(style='ledge'))]
 ALL=dict(slots=range(1,15)) if os.environ.get('ALL_SLOTS') else dict(slots=[int(q) for q in os.environ.get('SLOTS','5,2,9').split(',')])
 failed=[]
 for slot in ALL['slots']:
     for o in list(bpy.data.objects):bpy.data.objects.remove(o)
-    s.slot=str(slot);op(action='load')
+    s.slot=str(slot);op(action='load');s.output=folder.name+'/test.bin'
     assert build(action='begin')=={'FINISHED'}
     curve=road.track(s.root);line=road.curve_line(curve);start=line.find(next(o for o in road.tagged(s.root,'bit')).location)[0]
     # A chasm needs a straight. Take the straightest stretch between two other pieces.
@@ -46,6 +46,14 @@ for slot in ALL['slots']:
     for o in road.tagged(s.root,'lane0'):
         for v in o.data.vertices:
             away=(line.find(o.matrix_world@v.co)[0]-g+line.total/2)%line.total-line.total/2;assert not -4<away<gap.sf_bit.gap,(slot,away)
+    # The ice of a split ends where it should, at both ends. It is the only rock in the middle of the road.
+    b=next(o for o in road.tagged(s.root,'bit') if o.sf_bit.kind=='split');g=line.find(b.location)[0]
+    plain={'SN01',*road.theme(slot,{m['sf_texture'] for m in snow.data.materials if m and m.get('sf_texture')})['trail']}
+    for p in snow.data.polygons:
+        if snow.data.materials[p.material_index].get('sf_texture') in plain:continue
+        for v in p.vertices:
+            q,d=line.find(snow.data.vertices[v].co);u=(q-g+line.total/2)%line.total-line.total/2
+            assert abs(d)>1 or not b.sf_bit.length/2+1<abs(u)<b.sf_bit.length/2+9,(slot,u,d)
     # A landmark from the old snow joins the export. Building again keeps everything in place.
     old=road.tagged(s.root,'oldsnow')[0];old.hide_set(False);bpy.ops.object.select_all(action='DESELECT');bpy.context.view_layer.objects.active=old;old.select_set(True)
     old.data.polygons.foreach_set('select',[i<40 for i in range(len(old.data.polygons))]);assert build(action='lift')=={'FINISHED'}

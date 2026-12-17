@@ -177,7 +177,7 @@ class Shape:
                 if b['gap']:hard|={s+b['gap']}
             elif k=='table':must|={s-L/2,s-L*.35,s-L*.2,s+L*.2,s+L*.35,s+L/2}
             elif k=='rollers':must|={s+L*(i/12-.5) for i in range(13)}
-            elif k=='split':must|={s+L/2*q for q in (-1,-.94,-.7,-.35,0,.35,.7,.94,1)}
+            elif k=='split':must|={s+L/2*q for q in (-1,-.7,-.35,0,.35,.7,1)}      # the ends must survive, or the ice trails off along the road
             elif k=='pinch':must|={s+q for q in (-L/2-3,-L/2,L/2,L/2+3)}
             elif k=='banks':must|={s+e*(L/2+q) for e in (-1,1) for q in (-8,0,8)}
             elif k=='cave':hard|={s-L/2,s+L/2}
@@ -611,21 +611,23 @@ def carry(root,line,shape,before,data):
     for j in range(5):
         o=items.get('start%d'%j)
         if o:
-            o.location=level(grid-(0 if j<4 else 14),(-4.2,-1.4,1.4,4.2,0)[j],.5);o.rotation_euler=(0,0,line.heading(grid)-math.pi/2)
+            o['sf_gap']=.5;o.location=level(grid-(0 if j<4 else 14),(-4.2,-1.4,1.4,4.2,0)[j],.5);o.rotation_euler=(0,0,line.heading(grid)-math.pi/2)
     # Finish gates: one of each is enough. Boxes that belonged to the old route go out of reach.
     def box(o,lo,hi):o.location=[(p+q)/2 for p,q in zip(lo,hi)];o.scale=[max(.01,abs(q-p)/2) for p,q in zip(lo,hi)]
     def band(o,a,b):
         w=max(shape.halves(a))+3;c=np.array([line.spot(q,d) for q in (a,b) for d in (-w,w)]);lo,hi=c.min(0),c.max(0);lo[2]-=5;hi[2]+=9
         for j in (0,1):
             if hi[j]-lo[j]<3:hi[j]+=1.5;lo[j]-=1.5
-        box(o,lo,hi)
+        box(o,lo,hi);o['sf_gap']=o.location.z-float(line.spot((a+b)/2)[2])
     used=set();gate=None
     for i,(key,o) in enumerate(sorted((k,o) for k,o in items.items() if k.startswith('zone'))):
         flag=o['sf_flag']
         if flag==8 and gate is None:gate=o if first else None
         place={8:(-1.5,1.5),16:(-7.5,-4.5),32:(20,28)}.get(flag)
         if place and flag not in used:used.add(flag);band(o,grid+place[0],grid+place[1])
-        else:box(o,(-60+3*(i%40),-60+3*(i//40),-73),(-58+3*(i%40),-58+3*(i//40),-71))
+        else:
+            if 'sf_gap' in o:del o['sf_gap']
+            box(o,(-60+3*(i%40),-60+3*(i//40),-73),(-58+3*(i%40),-58+3*(i//40),-71))
     def lap(p):return before.find(p,.6)
     def moved(p,size=0):
         """Where a thing at p goes: the same part of the lap, the same side of the trail."""
@@ -713,11 +715,17 @@ def panel(layout,s,c):
     button('lay','Build road')
     for n in json.loads(s.root.get('sf_road','[]'))[:4]:box.label(text=n['text'],icon='ERROR')
 
+HELP=dict(
+    begin='Draw a line along the old route, ready to bend into a new road',edit='Select the road and start moving its points',
+    old='Show or hide the original snow, to lift landmarks from it',add='Put the chosen piece on the road at the 3D cursor. Shift + right-click moves the cursor',
+    lift='Copy the selected faces into an object you can move, turn and scale',lay='Make the snow from the road line and its pieces. Press it again after every change')
 class Road(bpy.types.Operator):
     bl_idname='sled.road'
     bl_label='SledForge road'
     bl_options={'UNDO'}
     action:bpy.props.StringProperty()
+    @classmethod
+    def description(cls,c,p):return HELP.get(p.action,'')
     def invoke(self,context,event):
         s=context.scene.sf
         if self.action=='lay' and s.root and track(s.root):
@@ -729,7 +737,9 @@ class Road(bpy.types.Operator):
         return self.execute(context)
     def execute(self,c):
         s=c.scene.sf;a=self.action
+        from . import ready
         try:
+            ready(s)
             if a!='lift' and c.mode!='OBJECT':bpy.ops.object.mode_set(mode='OBJECT')
             o=None
             if a=='begin':o=begin(c,s)

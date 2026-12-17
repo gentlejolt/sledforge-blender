@@ -57,6 +57,9 @@ function sprites(d){
  }
  return r
 }
+// Spare slots often borrow the palette of another texture, and the game then ignores the one stored
+// with the picture. This word holds 16 when a texture uses its own.
+function ownPalette(d,t){view(d).setUint32(t.pal+8,16,true)}
 function transplant(src,dst,keys,custom,id){
  let a=sprites(src),b=sprites(dst)
  for(let key of keys){
@@ -71,6 +74,7 @@ function transplant(src,dst,keys,custom,id){
  dst.set(src.subarray(s.k,s.k+4),t.k)
  dst.set(src.subarray(s.p+16,s.pal),t.p+16)
  dst.set(src.subarray(s.pal+16,s.pal+48),t.pal+16)
+ ownPalette(dst,t)
  t.name=key
  }
 }
@@ -198,7 +202,7 @@ function propTextures(dst,resources,suffix,id){
  const t=slots.filter(t=>t.w>=8&&t.h>=8&&dst[t.p]===64&&dst[t.pal]===35&&
  !resources.keys.has(t.name)&&slots.some(o=>o.name===t.name&&o.w>t.w))
  .sort((a,b)=>b.w*b.h-a.w*a.h)[0]
- check(s&&t,'No spare texture for '+key+'. Remove a different object type.')
+ check(s&&t,'No room for the '+key+' texture of this object. Remove another kind of object first.')
  const stride=q=>Math.floor((q.pal-q.p-16)/q.h),a=stride(s),b=stride(t)
  check(a*2>=s.w&&b*2>=t.w)
  for(let y=0;y<t.h;y++)for(let x=0;x<t.w;x++){
@@ -209,6 +213,7 @@ function propTextures(dst,resources,suffix,id){
  }
  dst.set(src.subarray(s.k,s.k+4),t.k)
  dst.set(src.subarray(s.pal+16,s.pal+48),t.pal+16)
+ ownPalette(dst,t)
  t.name=key
  }
 }

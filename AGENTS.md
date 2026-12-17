@@ -11,8 +11,8 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | `sledforge/remodel.py` | Snow and lanes whose topology changed, and Fit to snow |
 | `sledforge/engine.cjs` | **Generated.** Edit `compiler/*.cjs`, then run `python3 compiler/build.py` |
 | `compiler/` | The engine sources. They share one scope and are joined in the order listed in `build.py` |
-| `tests/*.py`, `smoke.py` | Blender tests against the packaged ZIP |
-| `tests/report.mjs` | Rebuilds all 14 original courses and checks that nothing moves |
+| `tests/*.py`, `smoke.py` | Blender tests against the packaged ZIP. `beginner.py` tries a newcomer's mistakes |
+| `tests/report.mjs` | Rebuilds all 14 original courses and checks that nothing moves, also where riders return after a crash |
 | `tests/storm-js/` | A separate disc reader, copied from the Storm JS port. Used to check the writer. Do not edit |
 | `playtest/` | Races exported discs in the real game, without a window |
 | `ENGINE-NOTES.md` | File formats and game behavior, with evidence |
@@ -35,8 +35,9 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 
 1. `python3 compiler/build.py`
 2. `blender --background --factory-startup --python-exit-code 1 --python tests/full.py`, with `ALL_SLOTS=1` before a release. Tests run the ZIP, so build first.
-3. The same for `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
+3. The same for `smoke.py`, `tests/beginner.py`, `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
 4. `python3 playtest/suite.py [filter]` with `SLED_EMU` set. See `playtest/README.md`. File checks cannot tell you whether a race can be finished. This can.
+5. Look at the pictures too (`--shots`, `--every 2`). Wrong colors and backward signs pass every other check.
 
 ## How an export flows
 
@@ -49,10 +50,10 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 
 ## Known limits and ideas
 
-- The road builder was raced on courses 1 to 11 with one sample road each (2026-12-16). All three AI riders finished everywhere. The autopilot once got stuck on course 7. Roads on 12 to 14 were only exported and checked.
+- The road builder was raced on courses 1 to 11 with one sample road each (2026-12-16). All three AI riders finished everywhere. Roads on 12 to 14 were only exported and checked.
 - The minimap and menu name stay those of the replaced course.
 - Courses 12 to 14 have not been raced, because the saved state has them locked.
-- The user clicked Play with DuckStation on a Mac and it worked (2026-12-16, before the button was renamed and its emulator search rewritten). Windows paths in `find_emulator` are a best guess. Nothing has been tested on Windows, Linux or a console.
+- **Play in emulator** was used by hand with DuckStation on a Mac (2026-12-16), in an earlier version of the button. Windows paths in `find_emulator` are a best guess. Nothing has been tested on Windows, Linux or a console.
 - The emulator path lives in the add-on preferences, so it is never saved into a shared `.blend`.
 - Water, banners and existing props still need their original point counts.
 - No warning yet for long open descents that show black.
@@ -64,6 +65,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - **Measure claims.** Node's `COPYFILE_FICLONE` silently made full 280 MB copies on macOS. Only free space showed it.
 
 - **Compare with the original course before blaming the exporter.** Riders jam in tight spots on some stock courses too, depending on traffic. `playtest.py --wait` reshuffles the race.
-- The playtest autopilot never brakes, so it often gets stuck on mountain courses. The verdict comes from the game's three own riders.
+- The playtest autopilot never brakes, so it gets stuck on mountain courses and is then put back on the line. The verdict comes from the game's three own riders.
+- **Riders finishing does not prove a track is fine.** On a new Lost Peak road everyone finished, yet crashed riders were sent across the map. Watch positions for jumps, and expect other GAM tables that hold indices.
 - Blender returns 180 degrees as either sign. Compare headings modulo 4096, or untouched courses change.
 - The compiler began as the engine of a web editor, so some functions serve features Blender does not expose, such as `bends`, `features` and `sections`.

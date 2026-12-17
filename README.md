@@ -2,11 +2,20 @@
 
 Create and remix tracks for the PlayStation game Sled Storm in Blender. Import an original course, sculpt its snow, edit racing lines and place objects, then export a new disc image for testing.
 
-**Status:** Experimental. Exported tracks need gameplay testing. The add-on has been tested with Blender 5.3.1 on macOS. Windows instructions are provided but Windows testing is still needed.
+**Status:** Experimental, and ready for adventurous track makers. New and remixed tracks have been raced to the finish in an emulator, with all four riders.
+
+| | Tested | Not tested yet |
+|---|---|---|
+| Computer | Mac | Windows, Linux |
+| Blender | 5.3.1 | Older versions. 4.3 and later can install the add-on |
+| Emulator | DuckStation, PCSX-ReARMed | Others, and a real PlayStation |
+| Courses | Changed versions of 1 to 11 raced | Racing on 12 to 14, Super Snocross 4 to 6. Their exports are checked |
+
+Reports on anything in the last column are very welcome.
 
 ## What you need
 
-- Blender 5.3.1
+- Blender 5.3.1, the version it is tested with
 - Node.js 22 or later, available on your PATH
 - Your own unmodified USA/Canada Sled Storm disc image in the supported split BIN/CUE format. Select Track 01. PAL, merged and previously modified images are not supported.
 - An emulator or suitable PlayStation hardware for testing
@@ -27,20 +36,29 @@ For detailed Windows setup and troubleshooting, see the [guide](GUIDE.md).
 1. In the sidebar, select your original Track 01 BIN and a course. Click **Import disc course**.
 2. Select **Snowfield** in the Terrain collection. Press Tab to enter Edit Mode and use proportional editing to shape a gentle jump.
 3. Return to Object Mode. Place the 3D cursor on the snow, select **Snowman** and click **Add at 3D cursor**.
-4. Choose a new output BIN filename and click **Write disc copy**. When the matching original CUE is available, a new CUE is created and points to the original audio tracks.
-5. Open the new CUE in your emulator and select the original course name. Save your Blender project separately as a .blend file.
+4. Press **Check track**. It lists problems without writing anything. Click one to jump to it.
+5. Press **Write disc copy**. It writes a new BIN and CUE beside your disc and never changes the original. Keep them there, because the CUE uses the original music tracks.
+6. Press **Play in emulator** and select the original course name. Save your Blender project separately as a .blend file.
 
 To build a new track, import a course and press **Start a road**. Bend the line, drop jumps, chasms, caves and other pieces on it, and press **Build road**. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.
 
 ## Current limitations
 
-Objects from other programs cannot be imported as scenery. Existing scenery, AI paths and triggers may need manual adjustment after major terrain edits. Exports use the selected original course slot and its menu name. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
+Objects from other programs cannot be imported as scenery. After major terrain edits, press **Fit everything to snow** and look over scenery and hazards yourself. Exports use the selected original course slot and its menu name. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
 
-Original tracks have passed unchanged round-trip checks. Modified examples were read back with Storm JS. Gameplay in DuckStation and on physical hardware needs further testing, particularly for new features. Keep your original disc image and test a copy.
+All 14 original courses come back byte for byte when exported unchanged. Keep your original disc image and play a copy.
+
+## Sharing tracks and reporting problems
+
+A disc copy and a .blend file both contain the game's own data, so please do not post either. The usual way among modders is a patch file that others apply to their own original Track 01. SledForge does not make patches, so use a separate patch tool.
+
+When you report a problem, name the course, your system, your Blender, Node and emulator versions, and what **Check track** says. Screenshots help. Please attach no game files.
 
 ## Building the add-on
 
-Run `python3 compiler/build.py` from the repository root. It rebuilds `sledforge/engine.cjs` from the shared compiler sources and creates `dist/SledForge-Blender.zip`. The generated ZIP is included for convenient installation.
+Run `python3 compiler/build.py` from the repository root. It rebuilds `sledforge/engine.cjs` from the shared compiler sources and creates `dist/SledForge-Blender.zip`. The generated ZIP is included for convenient installation. Tests are listed at the end of the [guide](GUIDE.md), and `playtest/` races exported tracks in the real game without a window. Contributors should start with [AGENTS.md](AGENTS.md) and the file formats in [ENGINE-NOTES.md](ENGINE-NOTES.md).
+
+`tests/storm-js` holds a separate disc reader from Storm JS, a port of the game to the browser. The tests use it to check what SledForge writes.
 
 ## Project and game assets
 

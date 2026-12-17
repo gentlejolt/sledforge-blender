@@ -32,6 +32,13 @@ function report(c){
      }
    }
  }
+ for(const b of recoveryBoxes(c.files.gam.raw)){
+   const to=pt(0x590+512*b.lane+8*b.point)
+   for(let i=0;i<n;i++){
+     const p=pt(0x590+512*b.lane+8*i),away=Math.min((i-b.point+n)%n,(b.point-i+n)%n)
+     if(away>AWAY&&p.every((q,j)=>q>=b.lo[j]&&q<=b.hi[j])){add('Riders who crash here are put back far away. A recovery box of the original course covers this spot',p);break}
+   }
+ }
  const flags=seq(g.getUint32(24,true),i=>g.getUint8(0x1fa0+20*i+18))
  if(!flags.includes(8))add('No finish trigger, so laps will not count',pt(0x568))
  if(!flags.includes(16))add('No trigger arms the finish, so laps will not count',pt(0x568))
@@ -40,5 +47,7 @@ function report(c){
 // Bytes of snow, cells and ground map. The largest original course, number 6, has
 // 480580. On Glacial Grind holes appeared between 493000 and 502000, and loading failed near 545000.
 const ROOM=490000
+// Lane points between a crash and the place where its recovery box puts the rider.
+const AWAY=6
 // 64-unit steps. Glacial Grind has a gap of about 2000 units, the longest on the original disc.
 const HOLE=40

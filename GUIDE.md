@@ -2,12 +2,12 @@
 
 ## Windows installation
 
-1. Install [Blender](https://www.blender.org/download/). The add-on was tested in Blender 5.3.1 on macOS. Close Blender before installing Node.
+1. Install [Blender](https://www.blender.org/download/). The add-on was tested in Blender 5.3.1 on macOS and has not been tried on Windows yet, so please report what you find. Close Blender before installing Node.
 2. Get the [Node.js LTS Windows Installer](https://nodejs.org/en/download) for your processor, usually x64. Run the .msi and leave **Add to PATH** enabled. Node 22 or newer is required. No npm packages or additional build tools are necessary.
 3. Open a new PowerShell window and run `node --version`. Expect v22 or newer. If Windows cannot find it, check `where.exe node`, repair the Node installation and relaunch Blender. If Blender still can't see Node, sign out and back in.
 4. Download **SledForge-Blender.zip** and keep it zipped. In Blender open **Edit → Preferences → Add-ons**, open the menu at the upper right and choose **Install from Disk**. Select the ZIP, confirm and enable SledForge. For an upgrade, remove the previous version first and restart Blender after installation.
 5. Open a clean scene. Hover over the 3D viewport, press **N** and choose **SledForge**. Use the file picker beside **Track 01 BIN** to select the original North American split data track. Keep the matching CUE and music tracks together. A merged BIN, PAL image or previously modified BIN will fail the integrity check.
-6. Select a course and click **Import disc course**. Choose an unused output filename such as **My Run.bin** in the disc folder. Test the resulting CUE in DuckStation. 
+6. Select a course and click **Import disc course**. SledForge fills in **New BIN** with a free filename in the disc folder, such as **Pine Valley Custom.bin**. Change it if you like. Each track remembers its own.
 
 The Node process runs locally. No game assets are bundled. To share the tool, distribute the ZIP and this guide.
 
@@ -23,9 +23,9 @@ Select **Snowfield** in Terrain. Use **Tab** for Edit Mode and **3** on the numb
 ## First edit
 
 1. Choose a course, then **Import disc course**. Select Snowfield in Terrain. Use **Tab** for Edit Mode, **1** for vertices and **O** for proportional editing. Select snow along a straight, press **G Z 1** and adjust the falloff with the wheel. One Blender unit corresponds to 100 game units. Collision heights have roughly 0.08-unit steps. Keep jumps broad.
-2. **Tab** back to Object Mode. **Shift + right-click** on the snow to set the 3D cursor. Pick Snowman and **Add at 3D cursor**. New props show their disc models at the cursor. Use Solid shading with Texture color to see the artwork. Export uses XY and Z rotation and snaps the original model to the ground. Mesh edits to new props are preview only. Use **R Z** for orientation. Sign models are single planes. Test their facing in game.
-3. Choose a fresh output such as My Run.bin in the original disc folder and press **Write disc copy**. Wait for completion. Writing again replaces your previous SledForge build of that name, and never any other file. If it finds the original matching CUE, the new CUE uses the original music tracks, so keep those files. On a Mac a build shares its unchanged data with your original disc and takes only a few megabytes. Press **Play in emulator** and choose the original course name. Restart instead of loading a save state.
-4. Save the .blend to continue later. The active collection stores its source path and target slot. Importing or generating another course hides the previous collection. To resume it, set Active and enable the collection's monitor in the Outliner. Visibility is for editing only. Export includes hidden entities. Keep personal .blend files local because they contain extracted game art.
+2. **Tab** back to Object Mode. **Shift + right-click** on the snow to set the 3D cursor. Pick Snowman and **Add at 3D cursor**. New props show their disc models at the cursor. Use Solid shading with Texture color to see the artwork. Export uses XY and Z rotation and snaps the original model to the ground. Mesh edits to new props are preview only. Use **R Z** for orientation. New props face the oncoming riders at first.
+3. Check the filename in **New BIN**, keep it in the original disc folder and press **Write disc copy**. Wait for completion. Writing again replaces your previous SledForge build of that name, and never any other file. If the original CUE lies beside your Track 01 BIN, the new CUE uses the original music tracks, so keep those files. Otherwise the track has no music, and the panel says so after writing. On a Mac a build shares its unchanged data with your original disc and takes only a few megabytes. Press **Play in emulator** and choose the original course name. Restart instead of loading a save state.
+4. Save the .blend to continue later. The active collection stores its source path and target slot. Importing or generating another course hides the previous one. To go back to it, choose it under **Active**. Hidden objects are still exported. A project also opens on another computer: choose the Track 01 BIN there. Keep personal .blend files local because they contain extracted game art.
 
 ## Lay a new road
 
@@ -74,38 +74,42 @@ Then use the buttons at the bottom of the panel.
 2. **Check track** compiles the course without writing a file and lists problems, such as a lane crossing a gap or an object that will not be exported. Click a problem to jump to it.
 3. **Write disc copy**, then **Play in emulator**.
 
+Where the snow is unchanged, the original ground is kept exactly. Rideable snow can cover 384 by 327 Blender units, from Z −76 to 19.9. Very detailed courses may not fit their space on the disc. Distant snow is not drawn, so a long open descent shows black at the end. Hide it with a bend, a bank or a rise.
+
 ## Play in emulator
 
 This button opens your latest disc copy. SledForge does not include an emulator, a BIOS or any game data, so you need your own. DuckStation is found automatically in the usual places. Otherwise, choose your emulator's program under **Emulator**. Blender remembers it for every track. The button stays grey until there is an emulator and a disc copy to play.
 
 It has been used with DuckStation on a Mac. Windows, Linux and other emulators are untested. An emulator must accept a CUE file on its command line. If yours does not, open the CUE from the emulator itself.
 
-Where the snow is unchanged, the original ground is kept exactly. Rideable snow can cover 384 by 327 Blender units, from Z −76 to 19.9. Very detailed courses may not fit their space on the disc. Distant snow is not drawn, so a long open descent shows black at the end. Hide it with a bend, a bank or a rise.
-
 ## What goes back to disc
 
 - **Terrain** exports vertex displacement to day and night geometry and updates the CLX collision grid. Coincident vertices share edits. Avoid folding faces or pulling the ground away from fixed decorations. Water and banners are separate NOR geometry where present. Moving a water plane doesn't change the physical hazard. Grip circles paint collision materials, including slush. Use uniform scale for radius. A wipeout box always forces a fall.
-- **AI** contains four independent closed edge loops. Move vertices without changing their order or count. An edited lane gets new headings preserving the low control bits. Check each fork, landing and lap seam. **Starts** contains four riders plus the start reference. Rotate around Z. Moving starts doesn't relocate the banner or finish logic.
+- **AI** contains four independent closed edge loops. Move their points, or add and remove some as described under Remodel the snow. An edited lane gets new headings preserving the low control bits. Check each fork, landing and lap seam. **Starts** contains four riders plus the start reference. Rotate around Z. Moving starts doesn't relocate the banner or finish logic.
 - **Triggers** are axis-aligned boxes. Scale and translate them. Keep original flags unless deliberately changing behavior. 2 forces a fall, 16 arms the finish, 8 records the finish and 32 resets it. Preserve other flags. **Segments** exposes the decoded endpoint pairs in GAM. Their remaining fields and type 9 records pass through unchanged.
 - **Props** contains referenced breakables as meshes. **Scenery** contains additional archive models, including unused alternatives which may overlap. Editing an unused model doesn't activate it. Move existing objects directly, including Z. Add new igloos, signs, barrels, shards and snowmen using the palette. New props can be duplicated or deleted. Up to 30 breakables fit. The optional replacement setting reuses sign slots when full.
 - **Wildlife** contains existing paths. For new bear, ram and wolf paths, place the cursor at snow height and adjust the path vertices in 3D. Rabbit markers generate a crossing that follows the terrain. Six total wildlife paths fit. Available textures and compressed archive space can further limit combinations.
 
-Keep the point counts of props, water and wildlife paths as they are. Snowfield and the AI lanes may be remodelled, see below. Other Blender objects are not exported, and Check track points them out. Use the Snowfield palette and first UV layer for texture edits. Only tagged entities are written. Scenery, AI, hazards and existing prop heights require manual alignment after major terrain edits. New courses replace an existing slot and retain its menu name. Unknown game records, sky, music and animation data are preserved. Readback verifies file contents. Playtest race behavior and lap counting in the emulator.
+Keep the point counts of props, water and wildlife paths as they are. Snowfield and the AI lanes may be remodelled, see above. Other Blender objects are not exported, and Check track points them out. Use the Snowfield palette and first UV layer for texture edits. Only tagged entities are written. After major terrain edits press **Fit everything to snow**, then look over scenery and hazards yourself. New courses replace an existing slot and retain its menu name. Unknown game records, sky, music and animation data are preserved. Readback verifies file contents. Playtest race behavior and lap counting in the emulator.
 
 ## Developer checks
 
-Run `python3 compiler/build.py` at the repository root, then set `STORM_BIN` to the full path of your original Track 01 data file. With Blender on PATH:
+Run `python3 compiler/build.py` at the repository root, then set `STORM_BIN` to the full path of your original Track 01 data file. The tests run the built ZIP. With Blender on PATH:
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python smoke.py
 blender --background --factory-startup --python-exit-code 1 --python tests/full.py
 blender --background --factory-startup --python-exit-code 1 --python tests/remodel.py
+blender --background --factory-startup --python-exit-code 1 --python tests/road.py
+blender --background --factory-startup --python-exit-code 1 --python tests/beginner.py
 node tests/report.mjs
 ```
 
 - `smoke.py` compares an untouched Glacial Grind export byte for byte with the source.
 - `tests/full.py` edits every kind of object, builds a new course and reads the disc back with a separate reader from Storm JS. Set `ALL_SLOTS=1` to check untouched exports of all 14 courses.
 - `tests/remodel.py` cuts, bridges and replaces snow, and tries the Check, Fit and Write buttons. Set `SLED_EMU` to race the results.
+- `tests/road.py` builds a road with every piece on it. `SLOTS=2,9` picks the courses. Set `SLED_EMU` to race the results.
+- `tests/beginner.py` makes the mistakes a newcomer makes and expects plain answers.
 - `tests/report.mjs` rebuilds all 14 original courses from their snow and checks that the ground does not move.
 - `playtest/` races exported discs in the real game without a window. See its README. Agents and contributors should start with `AGENTS.md` in the repository.
 

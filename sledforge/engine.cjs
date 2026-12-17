@@ -136,6 +136,9 @@ function sprites(d){
  }
  return r
 }
+// Spare slots often borrow the palette of another texture, and the game then ignores the one stored
+// with the picture. This word holds 16 when a texture uses its own.
+function ownPalette(d,t){view(d).setUint32(t.pal+8,16,true)}
 function transplant(src,dst,keys,custom,id){
  let a=sprites(src),b=sprites(dst)
  for(let key of keys){
@@ -150,6 +153,7 @@ function transplant(src,dst,keys,custom,id){
  dst.set(src.subarray(s.k,s.k+4),t.k)
  dst.set(src.subarray(s.p+16,s.pal),t.p+16)
  dst.set(src.subarray(s.pal+16,s.pal+48),t.pal+16)
+ ownPalette(dst,t)
  t.name=key
  }
 }
@@ -277,7 +281,7 @@ function propTextures(dst,resources,suffix,id){
  const t=slots.filter(t=>t.w>=8&&t.h>=8&&dst[t.p]===64&&dst[t.pal]===35&&
  !resources.keys.has(t.name)&&slots.some(o=>o.name===t.name&&o.w>t.w))
  .sort((a,b)=>b.w*b.h-a.w*a.h)[0]
- check(s&&t,'No spare texture for '+key+'. Remove a different object type.')
+ check(s&&t,'No room for the '+key+' texture of this object. Remove another kind of object first.')
  const stride=q=>Math.floor((q.pal-q.p-16)/q.h),a=stride(s),b=stride(t)
  check(a*2>=s.w&&b*2>=t.w)
  for(let y=0;y<t.h;y++)for(let x=0;x<t.w;x++){
@@ -288,6 +292,7 @@ function propTextures(dst,resources,suffix,id){
  }
  dst.set(src.subarray(s.k,s.k+4),t.k)
  dst.set(src.subarray(s.pal+16,s.pal+48),t.pal+16)
+ ownPalette(dst,t)
  t.name=key
  }
 }
@@ -1331,6 +1336,7 @@ function imprint(d,images){
      map.set(v,j)
    }
    d.set(Buffer.from(key),t.k)
+   ownPalette(d,t)
    palette.forEach((v,i)=>view(d).setUint16(t.pal+16+2*i,v,true))
    colors.forEach((v,i)=>{
      const k=t.p+16+Math.floor(i/t.w)*stride+((i%t.w)>>1)
@@ -1602,8 +1608,24 @@ function rebuildCollision(c,m){
  pairs.forEach((p,i)=>p.forEach((q,j)=>v.setInt16(24+2*size+4*i+2*j,q,true)))
  return {raw:out,changed,layers}
 }
+// Recovery boxes, 16 bytes each: two corners, then the lane and point where a rider who crashes
+// inside is put back. Without a box the game takes the nearest lane point.
+function recoveryBoxes(gam){
+ const g=view(gam)
+ return seq(g.getInt32(36,true),i=>{
+   const k=0x2990+16*i,q=seq(8,j=>g.getInt16(k+2*j,true))
+   return {k,lo:q.slice(0,3),hi:q.slice(3,6),lane:q[6],point:q[7]}
+ })
+}
+// On a new road the old boxes would send riders to whatever point now has that number.
+function dropRecovery(gam){
+ const n=recoveryBoxes(gam).length
+ gam.fill(0,0x2990,0x2990+16*n)
+ view(gam).setInt32(36,0,true)
+}
 function rebuildLanes(gam,lanes){
  const g=view(gam),n=lanes[0].length
+ const boxes=recoveryBoxes(gam).map(b=>({...b,home:seq(3,j=>g.getInt16(0x590+512*b.lane+8*b.point+2*j,true))}))
  check(lanes.length===4&&lanes.every(l=>l.length===n),'Give all four AI lanes the same number of points')
  check(n>=4&&n<=61,'AI lanes need 4 to 61 points')
  g.setInt32(4,n,true)
@@ -1613,6 +1635,11 @@ function rebuildLanes(gam,lanes){
    p.forEach((a,j)=>g.setInt16(k+2*j,a,true))
    g.setInt16(k+6,(Math.round(Math.atan2(q[0]-p[0],q[2]-p[2])*2048/Math.PI)<<4)|2,true)
  }))
+ // Points have new numbers, so find the one that is now where riders used to be put back.
+ for(const {k,lane,home} of boxes){
+   const far=lanes[lane].map(p=>Math.hypot(...p.map((a,j)=>a-home[j])))
+   g.setInt16(k+14,far.indexOf(Math.min(...far)),true)
+ }
 }
 function rebuild(bin,id,m){
  const c=readCourse(bin,id),list=entries(c.d)
@@ -1625,6 +1652,7 @@ function rebuild(bin,id,m){
    raw.psx=rebuildMesh(c,m,false,step);raw.npsx=rebuildMesh(c,m,true,step)
    ;[raw.box,raw.nbox]=rebuildCells(m,[raw.psx,raw.npsx],nor)
    raw.clx=clx
+   if(m.road)dropRecovery(raw.gam)
    if(m.lanes)rebuildLanes(raw.gam,m.lanes)
    const fresh=readCourse(bin,id)
    try{flowArchive(fresh,{id},raw,null)}
@@ -1681,6 +1709,13 @@ function report(c){
      }
    }
  }
+ for(const b of recoveryBoxes(c.files.gam.raw)){
+   const to=pt(0x590+512*b.lane+8*b.point)
+   for(let i=0;i<n;i++){
+     const p=pt(0x590+512*b.lane+8*i),away=Math.min((i-b.point+n)%n,(b.point-i+n)%n)
+     if(away>AWAY&&p.every((q,j)=>q>=b.lo[j]&&q<=b.hi[j])){add('Riders who crash here are put back far away. A recovery box of the original course covers this spot',p);break}
+   }
+ }
  const flags=seq(g.getUint32(24,true),i=>g.getUint8(0x1fa0+20*i+18))
  if(!flags.includes(8))add('No finish trigger, so laps will not count',pt(0x568))
  if(!flags.includes(16))add('No trigger arms the finish, so laps will not count',pt(0x568))
@@ -1689,6 +1724,8 @@ function report(c){
 // Bytes of snow, cells and ground map. The largest original course, number 6, has
 // 480580. On Glacial Grind holes appeared between 493000 and 502000, and loading failed near 545000.
 const ROOM=490000
+// Lane points between a crash and the place where its recovery box puts the rider.
+const AWAY=6
 // 64-unit steps. Glacial Grind has a gap of about 2000 units, the longest on the original disc.
 const HOLE=40
 
@@ -1912,20 +1949,21 @@ function main(){
    check(Buffer.compare(data,saved)===0,'Asset mismatch '+name)
  }
  if(request.check)return process.stdout.write(JSON.stringify({problems:report(after),note}))
- const path=writeBuild(output,source,donorBin,bin,request.replace)
+ const {cue:path,music}=writeBuild(output,source,donorBin,bin,request.replace)
+ if(!music)note+=(note?'. ':'')+'No music: the original CUE is not beside your Track 01 BIN'
  console.log(request.report?JSON.stringify({path,problems:report(after),note}):path)
 }
 const MARK='REM Made by SledForge'
 // A build shares its unchanged data with the source where the file system can clone files,
 // as on APFS, so it takes a few megabytes instead of 280. Elsewhere this is a normal copy.
 function writeBuild(output,source,original,bin,replace){
- const cue=output.slice(0,-4)+'.cue',sheet=source.replace(/ \(Track 01\)\.bin$/i,'.cue')
+ const cue=output.slice(0,-4)+'.cue',sheet=findSheet(source)
  check(path.resolve(output)!==path.resolve(source),'Choose a new BIN filename. The original disc is never changed.')
  // Only builds that carry our mark may be replaced.
  const ours=replace&&fs.existsSync(cue)&&fs.readFileSync(cue,'utf8').startsWith(MARK)
  if(!ours)for(const f of [output,cue])check(!fs.existsSync(f),'Choose an unused filename. '+path.basename(f)+' already exists.')
  let text='FILE "'+path.basename(output)+'" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
- if(sheet!==source&&fs.existsSync(sheet))text=fs.readFileSync(sheet,'utf8').replace(/^FILE "([^"]+)" /gm,(_,f)=>'FILE "'+(f===path.basename(source)?path.basename(output):path.relative(path.dirname(output),path.join(path.dirname(source),f)))+'" ')
+ if(sheet)text=sheet.replace(/^FILE "([^"]+)" /gm,(_,f)=>'FILE "'+(f.toLowerCase()===path.basename(source).toLowerCase()?path.basename(output):path.relative(path.dirname(output),path.join(path.dirname(source),f)))+'" ')
  const temp=output+'.part'
  try{
    // Node cannot clone files on macOS (ENOSYS in version 26), but cp can.
@@ -1942,6 +1980,14 @@ function writeBuild(output,source,original,bin,replace){
    fs.renameSync(temp,output)
    fs.writeFileSync(cue,MARK+'\n'+text)
  }finally{fs.rmSync(temp,{force:true})}
- return cue
+ return {cue,music:!!sheet}
+}
+// The original CUE names the music tracks. Dumps differ in how they name it, so look inside.
+function findSheet(source){
+ const dir=path.dirname(source),name='"'+path.basename(source).toLowerCase()+'"'
+ for(const f of fs.readdirSync(dir).filter(f=>/^[^.].*\.cue$/i.test(f)).sort()){
+   const text=fs.readFileSync(path.join(dir,f),'utf8')
+   if(!text.startsWith(MARK)&&text.toLowerCase().includes(name))return text
+ }
 }
 try{main()}catch(e){console.error(e.stack);process.exitCode=1}

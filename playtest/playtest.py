@@ -98,7 +98,7 @@ class Emulator:
 
 def where(q):return f'X {q[0]/100:.1f}, Y {q[2]/100:.1f}, Z {-q[1]/100:.1f}'
 
-def race(cue,slot,laps=1,emu=None,shots=None,limit=300,wait=0,log=lambda *a:None):
+def race(cue,slot,laps=1,emu=None,shots=None,limit=300,wait=0,every=10,log=lambda *a:None):
     emu=Path(emu or os.environ.get('SLED_EMU') or '.')
     missing=[f for f in FILES if not (emu/f).is_file()]
     if missing:raise SystemExit(f'Missing {", ".join(missing)}. Set SLED_EMU to the emulator folder, see playtest/README.md.')
@@ -121,7 +121,7 @@ def race(cue,slot,laps=1,emu=None,shots=None,limit=300,wait=0,log=lambda *a:None
                 return dict(slot=slot,loaded=False,ok=False,problems=['The course did not load'])
             at=[course.locate(q)[0] for q in grid]
             at=[a-1 if a>.5 else a for a in at]
-            mark=at[:];done=[None]*4;far=[0]*4;stall=[0]*4;longest=[0]*4;went=None
+            mark=at[:];done=[None]*4;far=[0]*4;stall=[0]*4;longest=[0]*4;went=None;rescues=0
             for f in range(limit*60//STEP):
                 sleds=game.sleds()
                 if went is None and any(math.hypot(a[0]-b[0],a[2]-b[2])>200 for a,b in zip(sleds,grid)):went=f
@@ -131,9 +131,13 @@ def race(cue,slot,laps=1,emu=None,shots=None,limit=300,wait=0,log=lambda *a:None
                     if at[j]>mark[j]+.004:mark[j]=at[j];stall[j]=0
                     else:stall[j]+=1;longest[j]=max(longest[j],stall[j])
                     if at[j]>=laps:done[j]=round((f-went)*STEP/60,1)
-                if f%100==0:
+                if f%max(1,round(every*60/STEP))==0:
                     if shots:images.append(game.picture())
                     log(f'{f*STEP//60:4d}s',*['%.3f'%a for a in at],*[tuple(q[:3]) for q in sleds[:2]])
+                # The autopilot never brakes and wedges itself against rocks. Put it back on the lane a little
+                # further on, so the pictures cover the whole lap. It has no say in the verdict anyway.
+                if stall[0]>=30 and stall[0]%30==0 and done[0] is None:
+                    q=course.target(at[0],1500*stall[0]//30);game.send('p%d,%d,%d'%(q[0],q[1]-150,q[2]));rescues+=1
                 waiting=[s for s,d in zip(stall,done) if d is None]
                 if not waiting or min(waiting)>300:break
                 x,y,z,u,v=sleds[0];X,_,Z=course.target(at[0])
@@ -150,7 +154,7 @@ def race(cue,slot,laps=1,emu=None,shots=None,limit=300,wait=0,log=lambda *a:None
         elif longest[j]>80:problems.append(f'{name} was held up for {longest[j]*STEP//60}s')
     # The game's own riders decide. The autopilot never brakes, so it only adds information.
     return dict(slot=slot,loaded=True,ok=all(done[1:]),seconds=done,laps=[round(a,2) for a in at],
-                held_up=[s*STEP//60 for s in longest],farthest=[round(d) for d in far],problems=problems)
+                held_up=[s*STEP//60 for s in longest],rescues=rescues,farthest=[round(d) for d in far],problems=problems)
 
 if __name__=='__main__':
     a=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -158,11 +162,12 @@ if __name__=='__main__':
     a.add_argument('--slot',type=int,required=True,help='1 to 8 mountain courses, 9 to 11 Super Snocross 1 to 3')
     a.add_argument('--laps',type=int,default=1,choices=(1,2,3))
     a.add_argument('--emu',help='emulator folder, instead of SLED_EMU')
-    a.add_argument('--shots',help='write a PNG sheet of pictures, one every 10 seconds')
+    a.add_argument('--shots',help='write a PNG sheet of pictures taken along the way')
+    a.add_argument('--every',type=float,default=10,help='seconds between pictures')
     a.add_argument('--limit',type=int,default=300,help='most seconds of game time')
     a.add_argument('--wait',type=int,default=0,help='seconds to hold the autopilot at the start, to vary the race')
     a.add_argument('-v',action='store_true',help='print progress')
     o=a.parse_args()
-    result=race(o.cue,o.slot,o.laps,o.emu,o.shots,o.limit,o.wait,print if o.v else lambda *_:None)
+    result=race(o.cue,o.slot,o.laps,o.emu,o.shots,o.limit,o.wait,o.every,print if o.v else lambda *_:None)
     print(json.dumps(result,indent=1))
     sys.exit(0 if result['ok'] else 1)

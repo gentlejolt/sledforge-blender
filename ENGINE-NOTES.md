@@ -8,7 +8,7 @@ The world mesh draws the snow. CLX supplies the ground. GAM holds the starting g
 
 ### CLX collision
 
-The sampler at 0x3f7fc has a reference comparison in Storm JS tests/disc.test.js. See src/terrain.js there for the complete algorithm.
+The sampler at 0x3f7fc is reproduced in `tests/storm-js/terrain.js`, which has the complete algorithm.
 
 - Header words at +0 and +4 give grid dimensions after multiplying each by four and adding four. Subtract 256 from the X and Z origins at +8 and +12. The signed 16-bit grid starts at +20 and contains the count at +16. The layer pair table begins at 24 + 2 × count.
 - A coarse cell spans 128 units. A top-left value ≥ −16384 points to a refined block at grid index 2 × (value + 16384). Its six samples form four 64-unit cells with shared far edges. Rebuild neighboring edges when sculpting.
@@ -58,7 +58,7 @@ Animal IDs in the loader are bear, bunny, ram, wolf and pengy starting at zero. 
 3. Ride slowly and at speed, brake on slush, jump over it and test recovery from a hole.
 4. Run a full grid through all forks for multiple laps. Watch for a rider reversing near a seam.
 5. Hit a prop once. Verify the model disappears and the score changes once. Check moving wildlife along the full path.
-6. Repeat in SledForge Test Ride using the exported disc data. Storm JS is an independent implementation and its AI, thresholds and recovery remain approximate.
+6. Race the exported disc with `playtest/` and look at the pictures. Storm JS is an independent implementation and its AI, thresholds and recovery remain approximate.
 
 For future findings, record the disc revision, file offset or routine, a reproducing course and a test. Keep observations separate from port-specific estimates.
 
@@ -89,6 +89,18 @@ Forced-wipeout box counts are 10 on Eagle Ridge, 5 on Glacial Grind, 25 on Goat�
 
 Sled contact at 0x4142c uses a radius of 68 per sled and the integer distance at 0x37b08 (largest absolute component plus one quarter of the sum of the others, rounded down). A vertical gap alone of 136 or more separates the centers. Test bridge clearance with riders on both levels and room for suspension travel.
 
+## GAM recovery boxes
+
+The routine at 0x71d0c decides where a crashed rider returns. The count is a u32 at header +36 and the 16-byte records start at 0x2990, with room for 16. Each holds minimum XYZ and maximum XYZ as signed shorts, both edges included, then a lane at +12 and a point index at +14. A rider who crashes inside a box returns to that lane point. Elsewhere it is the nearest lane point.
+
+Only Eagle Ridge (1), Glacial Grind (4), Goat’s Bluff (5) and Lost Peak (1) have boxes. Within a box, every lane point lies at most 2 points from its target on the original disc.
+
+The index means something else once a lane has new points. A new road on Lost Peak sent riders to the far side of the map until `rebuild.cjs` learned to drop the boxes for new roads and to look up the new index for remodelled lanes.
+
+## Texture palettes
+
+A 4-bit texture in a PSH archive has its own palette behind it. The 32-bit word at palette +8 says whether the game uses it: 16 means its own, other values mean a shared one. Most borrowed textures look right either way. The exceptions show as confetti in wrong colors, which Blender cannot show. Set the word to 16 for every texture that is copied in or drawn.
+
 ## Rebuilding a course from a new mesh
 
 - Vertex bytes +6, +7 and +11 are zero in every world mesh on the disc.
@@ -103,7 +115,7 @@ From `playtest/`, which runs the North American disc in PCSX-ReARMed. These are 
 - **Faces are drawn from one side only, the side Blender shows as the back.** On original snow, (b − a) × (c − a) points along +Y, which is down. Faces wound the other way vanish from above and show from below, yet still carry sleds. Found on Wake of the North Star, where collision was perfect and the trail invisible. Blender draws both sides, so it cannot show this.
 - **A course has a memory budget.** Add the unpacked sizes of worldN.psx, worldN.box and worldN.clx. The largest original, course 6, has 480580 bytes. On Glacial Grind, 493000 drew perfectly. From about 502000 the faces nearest the camera went missing, which shows sky or black under the sleds. Near 545000 the loading screen never ended. Faces cost 28 bytes, points 12, cells 4. Removing faces on the far side of the map cured holes at the start, so only the total counts. `report.cjs` warns above 490000.
 - Scenery appears about 35 units ahead, cell by cell.
-- After a wipeout a rider is put on the nearest AI lane point, at the height of the snow there. A lane point inside a chasm traps its rider for good. One just before a gap leaves no room to get up to speed.
+- After a wipeout a rider is put on the nearest AI lane point, at the height of the snow there, unless a recovery box says otherwise (see below). A lane point inside a chasm traps its rider for good. One just before a gap leaves no room to get up to speed.
 - AI lanes run straight between points. Removing points around a chasm in a bend makes the lanes cut the corner, and riders jam against the inner bank. `road.py` keeps points closer there and never exceeds 61 per lane.
 - A chasm whose floor has a type 2 trigger box works. With gaps too long to clear, all four riders wiped out, came back behind the gap and finished.
 - Big faces are painted in rough order of distance, so sea under a road shows through it. Start the sea beside the road. Turn faces on the outside of a bank away from the trail for the same reason.
@@ -113,7 +125,7 @@ From `playtest/`, which runs the North American disc in PCSX-ReARMed. These are 
 - Sleds run at 15 to 19 Blender units a second, also down a long 0.35 slope, so a dive adds little. Gravity is about 20 units a second squared. Airtime comes from lip height: a 0.36 lip with a 3 unit drop gave 0.3 s, and a 0.5 lip with a 13 unit drop gave 1.4 s and 18 units of distance.
 - The breakable ice wall of Glacial Grind works across the whole trail. All riders smash through it without being held up.
 - A wipeout box in water beside the trail resets the rider, who carries on.
-- The four sled records start at RAM 0xd8758, 0x530 bytes apart. Position is three 32-bit words. Two shorts at +0x11c and +0x120 give the X and Z of a point that turns with the sled, about 43 degrees off its heading.
+- The four sled records start at RAM 0xd8758, 0x530 bytes apart. Position is three 32-bit words, but writing to it only changes a copy. The player's real position is at 0xd883c, in units 64 times finer. The autopilot rescue writes there. Two shorts at +0x11c and +0x120 give the X and Z of a point that turns with the sled, about 43 degrees off its heading.
 - Sleds are placed at the GAM starting grid, then drop onto the snow during the countdown.
 - Raising AI lanes to follow a new hill made no clear difference to whether the game's riders finished, on Kodiak Canyon, Perilous Pass and Super Snocross 2. X and Z seem to matter far more than height.
 - On Perilous Pass the riders sometimes jam around lap 0.37 to 0.57, on the original disc as well.

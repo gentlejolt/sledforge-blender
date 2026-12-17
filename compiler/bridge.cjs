@@ -218,20 +218,21 @@ function main(){
    check(Buffer.compare(data,saved)===0,'Asset mismatch '+name)
  }
  if(request.check)return process.stdout.write(JSON.stringify({problems:report(after),note}))
- const path=writeBuild(output,source,donorBin,bin,request.replace)
+ const {cue:path,music}=writeBuild(output,source,donorBin,bin,request.replace)
+ if(!music)note+=(note?'. ':'')+'No music: the original CUE is not beside your Track 01 BIN'
  console.log(request.report?JSON.stringify({path,problems:report(after),note}):path)
 }
 const MARK='REM Made by SledForge'
 // A build shares its unchanged data with the source where the file system can clone files,
 // as on APFS, so it takes a few megabytes instead of 280. Elsewhere this is a normal copy.
 function writeBuild(output,source,original,bin,replace){
- const cue=output.slice(0,-4)+'.cue',sheet=source.replace(/ \(Track 01\)\.bin$/i,'.cue')
+ const cue=output.slice(0,-4)+'.cue',sheet=findSheet(source)
  check(path.resolve(output)!==path.resolve(source),'Choose a new BIN filename. The original disc is never changed.')
  // Only builds that carry our mark may be replaced.
  const ours=replace&&fs.existsSync(cue)&&fs.readFileSync(cue,'utf8').startsWith(MARK)
  if(!ours)for(const f of [output,cue])check(!fs.existsSync(f),'Choose an unused filename. '+path.basename(f)+' already exists.')
  let text='FILE "'+path.basename(output)+'" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
- if(sheet!==source&&fs.existsSync(sheet))text=fs.readFileSync(sheet,'utf8').replace(/^FILE "([^"]+)" /gm,(_,f)=>'FILE "'+(f===path.basename(source)?path.basename(output):path.relative(path.dirname(output),path.join(path.dirname(source),f)))+'" ')
+ if(sheet)text=sheet.replace(/^FILE "([^"]+)" /gm,(_,f)=>'FILE "'+(f.toLowerCase()===path.basename(source).toLowerCase()?path.basename(output):path.relative(path.dirname(output),path.join(path.dirname(source),f)))+'" ')
  const temp=output+'.part'
  try{
    // Node cannot clone files on macOS (ENOSYS in version 26), but cp can.
@@ -248,6 +249,14 @@ function writeBuild(output,source,original,bin,replace){
    fs.renameSync(temp,output)
    fs.writeFileSync(cue,MARK+'\n'+text)
  }finally{fs.rmSync(temp,{force:true})}
- return cue
+ return {cue,music:!!sheet}
+}
+// The original CUE names the music tracks. Dumps differ in how they name it, so look inside.
+function findSheet(source){
+ const dir=path.dirname(source),name='"'+path.basename(source).toLowerCase()+'"'
+ for(const f of fs.readdirSync(dir).filter(f=>/^[^.].*\.cue$/i.test(f)).sort()){
+   const text=fs.readFileSync(path.join(dir,f),'utf8')
+   if(!text.startsWith(MARK)&&text.toLowerCase().includes(name))return text
+ }
 }
 try{main()}catch(e){console.error(e.stack);process.exitCode=1}

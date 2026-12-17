@@ -1,8 +1,10 @@
-# Publishing on GitHub
+# Publishing a release
 
-1. Sign in to GitHub and create a new public repository named `sledforge-blender`. Leave the README, license and gitignore options unchecked.
-2. In Terminal, enter this folder. Run `git init -b main`, then `git add .` and `git status`. Review the staged files to ensure no disc images or extracted game assets are included.
-3. Run `git commit -m "Initial SledForge Blender release"`.
-4. Copy the repository URL from GitHub. Run `git remote add origin YOUR_REPOSITORY_URL` followed by `git push -u origin main`. Authenticate when GitHub requests it.
-5. On GitHub, open **Releases → Draft a new release**. Create a tag such as `v0.2.0`, describe the experimental status and attach `dist/SledForge-Blender.zip`. Publish the release.
-6. Verify that the release tag points to the source used to build the ZIP and that both the repository and ZIP contain the GPL license.
+1. Set the version in `bl_info` in `sledforge/__init__.py`, then run `python3 compiler/build.py`.
+2. Run every check in `AGENTS.md` against the new ZIP, with `ALL_SLOTS=1` for `tests/full.py`.
+3. Run `git status` and look over what is to be committed. There must be no disc images, `.blend` files, BIOS, saved states or extracted game files.
+4. Commit and push. For the first push, create an empty public repository on GitHub without a README, license or gitignore. Copy its URL, then run `git remote add origin YOUR_REPOSITORY_URL` and `git push -u origin main`.
+5. On GitHub open **Releases → Draft a new release**. Create a tag that matches the version, such as `v0.4.2`, on the commit that contains the ZIP. Attach `dist/SledForge-Blender.zip`, say what changed and that the add-on is experimental.
+6. Download the ZIP from the release page and install it in Blender as a last check.
+
+Every commit carries its author's name and email address. To keep an address private, choose another with `git config user.email` before you commit. Earlier commits keep the old one.

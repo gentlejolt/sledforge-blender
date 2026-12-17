@@ -14,10 +14,9 @@ for o in list(bpy.data.objects):bpy.data.objects.remove(o)      # the default cu
 s.source=os.environ['STORM_BIN']
 op=bpy.ops.sled.workshop
 folder=tempfile.TemporaryDirectory(prefix='sledforge-')
-s.output=folder.name+'/test.bin'
 
 def load(slot):
-    s.slot=str(slot);op(action='load')
+    s.slot=str(slot);op(action='load');s.output=folder.name+'/test.bin'
     items={o['sf_key']:o for o in s.root.all_objects if o.get('sf_key')}
     return items,items['Snowfield']
 def heights(x,y,z,slot):
