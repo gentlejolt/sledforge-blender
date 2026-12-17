@@ -121,6 +121,7 @@ From `playtest/`, which runs the North American disc in PCSX-ReARMed. These are 
 - Big faces are painted in rough order of distance, so sea under a road shows through it. Start the sea beside the road. Turn faces on the outside of a bank away from the trail for the same reason.
 - The camera flight before a race uses fixed places on the original course. Keep the start line where it was, or the flight shows empty map. Seen on Glacial Grind.
 - Each trigger box with flag 0 carries a number at +12 that matches a segment at 0x1bb8 + 20 × number. Type 9 marks an unused segment. Their purpose is unknown. Moving all 33 out of reach on Glacial Grind changed neither the picture nor the race.
+- Faces with the plain snow texture SN01 show their vertex colors directly, in any color. Saturated red, green and black were checked on Pine Valley. Models with plain colors therefore need no texture slot.
 - Vertex colors around 200, 221, 237 give Glacial Grind's normal snow. Much brighter values wash the trail texture out to white.
 - Sleds run at 15 to 19 Blender units a second, also down a long 0.35 slope, so a dive adds little. Gravity is about 20 units a second squared. Airtime comes from lip height: a 0.36 lip with a 3 unit drop gave 0.3 s, and a 0.5 lip with a 13 unit drop gave 1.4 s and 18 units of distance.
 - The breakable ice wall of Glacial Grind works across the whole trail. All riders smash through it without being held up.

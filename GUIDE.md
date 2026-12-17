@@ -53,6 +53,24 @@ A road may cross over itself when the levels are at least 6 units apart.
 
 **Size.** The console has little memory. If **Check track** says there is too much snow, use a shorter road, fewer open banks or fewer landmarks.
 
+## Add your own models
+
+Anything Blender can open can stand beside your track. Import a course first.
+
+1. Choose **File → Import** and pick your model, for example a glTF (.glb), FBX or OBJ file. Text and shapes made in Blender work too.
+2. **Shift + right-click** on the snow to set the 3D cursor. Select your model in the Outliner. For a model in several parts, select them all, or the one they all belong to.
+3. Under **Your own models**, press **Add selected model at 3D cursor**. A copy made for the game appears there and the original is hidden. A model far from track size becomes 8 units long. The road is about 10 wide.
+4. Move it with **G**, turn it with **R Z** and size it with **S**. Then press **Check track**.
+
+While the new model is selected, the panel shows its settings. You can change them at any time.
+
+- **Detail** is the most triangles to keep. Flat areas are simplified first, then tiny loose parts go, then the shape itself. Original scenery is very simple: an oil rig is little more than a box and its ladder is one flat rectangle. The picture does the work. Start low and raise it only if the shape suffers.
+- **Pictures** is the most textures to use. Each takes one of the few spare places shown under **Extra textures** and is cut down to 64 by 64 pixels and 15 colors. Plain colors cost nothing, so simple colored models are ideal. Anything beyond the limit gets its average color.
+- **Sleds can ride on it** gives its top a surface. Its walls stop nobody, so keep models beside the trail, not on it.
+- **Show both sides** is for thin things such as flags and fences, which otherwise vanish from behind. It costs twice the faces.
+
+Colors come from the model's base color, picture or painted colors. Shine, bumps, glow and animation are not used. To change the model itself, edit the hidden original and add it again. Only use models you are allowed to share.
+
 ## Build a flat course from a loop
 
 Select the destination slot and press **New route from scratch**. Edit the example loop in top view (numpad 7). Move vertices in XY, subdivide edges for more control or dissolve intermediate vertices. You can replace the example route by keeping only vertex zero, extruding a chain, then selecting both ends and pressing F. Keep the first point at X −49, Y −21.8. Depart toward positive Y and return from below with room to line up. The terrain spans 262.44 × 251.16 Blender units, close to the mean of the 14 stock terrain meshes. Keep the centerline within X ±120 and Y ±114, including rounded corners. Super Snocross 4 uses a coarser 37 × 37 grid to fit its archive. Other slots use 55 × 53. Leave clearance between parallel trails. Use one closed loop with four or more vertices.
@@ -90,7 +108,7 @@ It has been used with DuckStation on a Mac. Windows, Linux and other emulators a
 - **Props** contains referenced breakables as meshes. **Scenery** contains additional archive models, including unused alternatives which may overlap. Editing an unused model doesn't activate it. Move existing objects directly, including Z. Add new igloos, signs, barrels, shards and snowmen using the palette. New props can be duplicated or deleted. Up to 30 breakables fit. The optional replacement setting reuses sign slots when full.
 - **Wildlife** contains existing paths. For new bear, ram and wolf paths, place the cursor at snow height and adjust the path vertices in 3D. Rabbit markers generate a crossing that follows the terrain. Six total wildlife paths fit. Available textures and compressed archive space can further limit combinations.
 
-Keep the point counts of props, water and wildlife paths as they are. Snowfield and the AI lanes may be remodelled, see above. Other Blender objects are not exported, and Check track points them out. Use the Snowfield palette and first UV layer for texture edits. Only tagged entities are written. After major terrain edits press **Fit everything to snow**, then look over scenery and hazards yourself. New courses replace an existing slot and retain its menu name. Unknown game records, sky, music and animation data are preserved. Readback verifies file contents. Playtest race behavior and lap counting in the emulator.
+Keep the point counts of props, water and wildlife paths as they are. Snowfield and the AI lanes may be remodelled, see above. Other Blender objects are not exported until you add them under **Your own models**, and Check track points them out. Use the Snowfield palette and first UV layer for texture edits. Only tagged entities are written. After major terrain edits press **Fit everything to snow**, then look over scenery and hazards yourself. New courses replace an existing slot and retain its menu name. Unknown game records, sky, music and animation data are preserved. Readback verifies file contents. Playtest race behavior and lap counting in the emulator.
 
 ## Developer checks
 
@@ -102,6 +120,7 @@ blender --background --factory-startup --python-exit-code 1 --python tests/full.
 blender --background --factory-startup --python-exit-code 1 --python tests/remodel.py
 blender --background --factory-startup --python-exit-code 1 --python tests/road.py
 blender --background --factory-startup --python-exit-code 1 --python tests/beginner.py
+blender --background --factory-startup --python-exit-code 1 --python tests/model.py
 node tests/report.mjs
 ```
 
@@ -110,6 +129,7 @@ node tests/report.mjs
 - `tests/remodel.py` cuts, bridges and replaces snow, and tries the Check, Fit and Write buttons. Set `SLED_EMU` to race the results.
 - `tests/road.py` builds a road with every piece on it. `SLOTS=2,9` picks the courses. Set `SLED_EMU` to race the results.
 - `tests/beginner.py` makes the mistakes a newcomer makes and expects plain answers.
+- `tests/model.py` adds outside models of many kinds. Set `SLED_EMU` to race past them.
 - `tests/report.mjs` rebuilds all 14 original courses from their snow and checks that the ground does not move.
 - `playtest/` races exported discs in the real game without a window. See its README. Agents and contributors should start with `AGENTS.md` in the repository.
 

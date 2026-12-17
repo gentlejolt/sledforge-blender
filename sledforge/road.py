@@ -482,6 +482,7 @@ def lift(c,s):
     """Copy the selected faces of the old or new snow into an object of their own."""
     o=c.active_object
     if not o or o.get('sf_key') not in ('oldsnow','Snowfield','piece'):raise ValueError('Select Old snow, press Tab, then pick the faces to lift')
+    if o.sf_model.mesh:raise ValueError('This is a model of your own. Edit the original, then add it again.')
     editing=o.mode=='EDIT'
     if editing:bpy.ops.object.mode_set(mode='OBJECT')
     picked=[p.select for p in o.data.polygons]
@@ -711,7 +712,7 @@ def panel(layout,s,c):
         b=o.sf_bit;sub=box.box();sub.label(text=KINDS[b.kind])
         for k in dict(jump=('length','height','gap')+(('depth',) if b.gap else ()),table=('length','height'),rollers=('length','height'),split=('length','height'),pinch=('length','side','amount'),
                       cave=('length','height'),arch=('length','height'),banks=('length','style','side'),start=())[b.kind]:sub.prop(b,k)
-    if o and o.get('sf_key') in ('oldsnow','piece'):button('lift','Lift selected faces as a landmark')
+    if o and o.get('sf_key') in ('oldsnow','piece') and not o.sf_model.mesh:button('lift','Lift selected faces as a landmark')
     button('lay','Build road')
     for n in json.loads(s.root.get('sf_road','[]'))[:4]:box.label(text=n['text'],icon='ERROR')
 

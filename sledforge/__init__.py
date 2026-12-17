@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,4,2),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
-from . import tools,remodel,road
+           "blender":(4,3,0),"version":(0,5,0),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+from . import tools,remodel,road,model
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
 from mathutils import Vector
@@ -343,6 +343,7 @@ HELP=dict(
     draft='Draw a loop in top view and build a flat course from it',
     generate='Build a new course along the loop. Building again starts another track',
     place='Put the chosen object at the 3D cursor. Shift + right-click moves the cursor',
+    model='Turn the selected models of your own into landmarks: simpler, lit for day and night, and standing at the 3D cursor',
     fit='Move lanes, starts, triggers, wildlife and original props back to their height above the snow. Safe to repeat',
     check='Build the track in memory and list anything that would ride badly. Writes no file',
     export='Write a playable copy of your disc with this track on it. Your original is never changed',
@@ -391,6 +392,12 @@ class Workshop(bpy.types.Operator):
                 bpy.ops.object.select_all(action='DESELECT')
                 o.select_set(True)
                 c.view_layer.objects.active=o
+            elif self.action=='model':
+                o,note=model.add(c,s)
+                bpy.ops.object.select_all(action='DESELECT')
+                o.select_set(True)
+                c.view_layer.objects.active=o
+                self.report({'INFO'},note)
             elif self.action=='export':
                 path=export(s)
                 problems=json.loads(s.root['sf_report'])['problems']
@@ -461,6 +468,7 @@ class Panel(bpy.types.Panel):
         for group in s.root.children:box.prop(group,'hide_viewport',text=group.name,toggle=True,invert_checkbox=True)
         if c.object and 'sf_flag' in c.object and c.object.get('sf_key')!='pit':box.prop(c.object,'["sf_flag"]',text='Trigger flags')
         road.panel(self.layout,s,c)
+        model.panel(self.layout,s,c)
         tools.controls(self.layout,s,c)
         box=self.layout.box()
         box.prop(s,'kind')
@@ -484,14 +492,16 @@ class Panel(bpy.types.Panel):
         if prefs:box.prop(prefs,'emulator')
         if not ready:box.label(text='Choose your emulator to play from here',icon='INFO')
 
-classes=(*road.classes,tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,Show,Preferences,Panel)
+classes=(*road.classes,model.Model,tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,Show,Preferences,Panel)
 def register():
     for cls in classes:bpy.utils.register_class(cls)
     road.register()
+    bpy.types.Object.sf_model=bpy.props.PointerProperty(type=model.Model)
     bpy.types.Collection.sf_tiles=bpy.props.CollectionProperty(type=tools.Tile)
     bpy.types.Scene.sf=bpy.props.PointerProperty(type=Settings)
 def unregister():
     road.unregister()
+    del bpy.types.Object.sf_model
     del bpy.types.Collection.sf_tiles
     del bpy.types.Scene.sf
     for cls in reversed(classes):bpy.utils.unregister_class(cls)

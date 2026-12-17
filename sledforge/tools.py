@@ -119,8 +119,11 @@ def current(s):
         if t.source==int(s.bank):return t
 
 def used(root):
-    mesh=terrain(root).data
-    return {mesh.materials[i].get('sf_texture') for i in {p.material_index for p in mesh.polygons} if mesh.materials[i]}
+    out=set()
+    for o in (terrain(root),*(o for o in root.all_objects if o.get('sf_key')=='piece')):
+        mesh=o.data
+        out|={mesh.materials[i].get('sf_texture') for i in {p.material_index for p in mesh.polygons} if mesh.materials[i]}
+    return out
 
 def pack(image):
     w,h=image.size

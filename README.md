@@ -40,11 +40,13 @@ For detailed Windows setup and troubleshooting, see the [guide](GUIDE.md).
 5. Press **Write disc copy**. It writes a new BIN and CUE beside your disc and never changes the original. Keep them there, because the CUE uses the original music tracks.
 6. Press **Play in emulator** and select the original course name. Save your Blender project separately as a .blend file.
 
+To add a model of your own, such as a lighthouse or a billboard, bring it in with **File → Import**, select it and press **Add selected model at 3D cursor**.
+
 To build a new track, import a course and press **Start a road**. Bend the line, drop jumps, chasms, caves and other pieces on it, and press **Build road**. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.
 
 ## Current limitations
 
-Objects from other programs cannot be imported as scenery. After major terrain edits, press **Fit everything to snow** and look over scenery and hazards yourself. Exports use the selected original course slot and its menu name. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
+Your own models become fixed scenery. They cannot move or be knocked over. After major terrain edits, press **Fit everything to snow** and look over scenery and hazards yourself. Exports use the selected original course slot and its menu name. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
 
 All 14 original courses come back byte for byte when exported unchanged. Keep your original disc image and play a copy.
 

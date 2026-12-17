@@ -65,6 +65,8 @@ def snow(o):
             colors.append([[round(255*min(1,max(0,q))) for q in v.color_srgb[:3]] for v in layer.data])
         out=dict(points=[],faces=[],source=[],keys=[],uv=[],ground=[],grip=[],day=[],night=[])
         index,tops=dict(),[]
+        model=o.sf_model if o.sf_model.mesh else None;M=o.matrix_world.to_3x3();turned=M.determinant()<0
+        upright=M.inverted_safe().transposed()
         for t in mesh.loop_triangles:
             i=t.polygon_index;p=mesh.polygons[i]
             if t.area<1e-6:continue
@@ -75,7 +77,8 @@ def snow(o):
             # The game draws the side Blender calls the back. Someone adding a plane or filling a hole
             # expects to see and ride its top, so turn new faces that would only show from below.
             corners=list(zip(t.vertices,t.loops))
-            if not source[i] and t.normal.z>.25:corners.reverse()
+            # A model of the user's own is already turned, whichever way it faces.
+            if turned if model else not source[i] and t.normal.z>.25:corners.reverse()
             face=[]
             for v,_ in corners:
                 if v not in index:
@@ -88,9 +91,13 @@ def snow(o):
             out['keys'].append(key or '')
             out['uv'].append([max(0,min(255,round(q*256))) for _,j in corners for q in uv[j].uv])
             # New faces without a history carry sleds unless they are steep.
-            out['ground'].append(ground[i]==1 or (ground[i]==0 and abs(t.normal.z)>.25))
+            out['ground'].append(model.ride and (upright@t.normal).normalized().z<-.25 if model else ground[i]==1 or (ground[i]==0 and abs(t.normal.z)>.25))
             out['grip'].append(paint[i]-1 if paint[i] else max(0,grip[i]-1))
             tops.append(i)
+            if model and model.both:
+                for k in out:
+                    if k not in ('points','day','night'):out[k].append(out[k][-1])
+                q=out['uv'][-1];out['faces'][-1]=face[::-1];out['uv'][-1]=q[4:]+q[2:4]+q[:2];out['ground'][-1]=False
         return out,tops,faces
     finally:shape.to_mesh_clear()
 

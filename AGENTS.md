@@ -9,6 +9,7 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | `sledforge/__init__.py`, `tools.py` | The Blender add-on: panel, import, export, painting |
 | `sledforge/road.py` | The road builder: road curve, pieces, landmarks, scenery per course, and moving lanes, gates and props to the new road |
 | `sledforge/remodel.py` | Snow and lanes whose topology changed, and Fit to snow |
+| `sledforge/model.py` | Outside models as landmarks: simplifying, pictures, light, and which side is drawn |
 | `sledforge/engine.cjs` | **Generated.** Edit `compiler/*.cjs`, then run `python3 compiler/build.py` |
 | `compiler/` | The engine sources. They share one scope and are joined in the order listed in `build.py` |
 | `tests/*.py`, `smoke.py` | Blender tests against the packaged ZIP. `beginner.py` tries a newcomer's mistakes |
@@ -35,7 +36,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 
 1. `python3 compiler/build.py`
 2. `blender --background --factory-startup --python-exit-code 1 --python tests/full.py`, with `ALL_SLOTS=1` before a release. Tests run the ZIP, so build first.
-3. The same for `smoke.py`, `tests/beginner.py`, `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
+3. The same for `smoke.py`, `tests/beginner.py`, `tests/model.py`, `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
 4. `python3 playtest/suite.py [filter]` with `SLED_EMU` set. See `playtest/README.md`. File checks cannot tell you whether a race can be finished. This can.
 5. Look at the pictures too (`--shots`, `--every 2`). Wrong colors and backward signs pass every other check.
 
@@ -45,6 +46,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 2. If not, points are moved in the original files and their fine collision detail survives (`compile` in `model.cjs`).
 3. If so, the request carries a `mesh`. `rebuild.cjs` first writes a course with the new snow, then the normal path applies props, triggers and the rest to that. Imported faces carry `SF Source`, `SF Ground` and `SF Base Grip` attributes, which Blender copies to new faces.
 4. `road.py` writes an ordinary Snowfield mesh plus `piece` objects, which `remodel.whole()` merges. `road`, `bit` and `oldsnow` objects are never exported. **Build road** can be pressed again and again: it must not move anything when the road has not changed. It replaces Snowfield, so the button asks first when `shaped()` finds changes made by hand. Calling the operator from a script skips that question and only reports a warning.
+   A model of the user's own is also a `piece`. Its full mesh stays in `o.sf_model.mesh`, and every setting makes the game mesh again from that.
 5. `report.cjs` looks for problems. Its limits are calibrated so that all 14 original courses come out clean. Keep it that way.
 6. `writeBuild` clones the source and patches changed sectors. It only replaces files whose CUE starts with `REM Made by SledForge`.
 
@@ -55,6 +57,8 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - Courses 12 to 14 have not been raced, because the saved state has them locked.
 - **Play in emulator** was used by hand with DuckStation on a Mac (2026-12-16), in an earlier version of the button. Windows paths in `find_emulator` are a best guess. Nothing has been tested on Windows, Linux or a console.
 - The emulator path lives in the add-on preferences, so it is never saved into a shared `.blend`.
+- Models of the user's own are scenery. Sleds ride on top but pass through walls, because the ground map holds only heights. Breakable or moving ones would need new archive files.
+- Night light on models is matched to the course by numbers and has not been seen in the game.
 - Water, banners and existing props still need their original point counts.
 - No warning yet for long open descents that show black.
 
@@ -67,5 +71,6 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - **Compare with the original course before blaming the exporter.** Riders jam in tight spots on some stock courses too, depending on traffic. `playtest.py --wait` reshuffles the race.
 - The playtest autopilot never brakes, so it gets stuck on mountain courses and is then put back on the line. The verdict comes from the game's three own riders.
 - **Riders finishing does not prove a track is fine.** On a new Lost Peak road everyone finished, yet crashed riders were sent across the map. Watch positions for jumps, and expect other GAM tables that hold indices.
+- Blender's Decimate stops dead at edges shared by more than two faces. `model.py` splits those first.
 - Blender returns 180 degrees as either sign. Compare headings modulo 4096, or untouched courses change.
 - The compiler began as the engine of a web editor, so some functions serve features Blender does not expose, such as `bends`, `features` and `sections`.
