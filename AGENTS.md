@@ -43,7 +43,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 1. `export()` collects edits by `sf_key`. `remodel.request()` decides whether snow or lanes changed topology.
 2. If not, points are moved in the original files and their fine collision detail survives (`compile` in `model.cjs`).
 3. If so, the request carries a `mesh`. `rebuild.cjs` first writes a course with the new snow, then the normal path applies props, triggers and the rest to that. Imported faces carry `SF Source`, `SF Ground` and `SF Base Grip` attributes, which Blender copies to new faces.
-4. `road.py` writes an ordinary Snowfield mesh plus `piece` objects, which `remodel.whole()` merges. `road`, `bit` and `oldsnow` objects are never exported. **Build road** can be pressed again and again: it must not move anything when the road has not changed.
+4. `road.py` writes an ordinary Snowfield mesh plus `piece` objects, which `remodel.whole()` merges. `road`, `bit` and `oldsnow` objects are never exported. **Build road** can be pressed again and again: it must not move anything when the road has not changed. It replaces Snowfield, so the button asks first when `shaped()` finds changes made by hand. Calling the operator from a script skips that question and only reports a warning.
 5. `report.cjs` looks for problems. Its limits are calibrated so that all 14 original courses come out clean. Keep it that way.
 6. `writeBuild` clones the source and patches changed sectors. It only replaces files whose CUE starts with `REM Made by SledForge`.
 

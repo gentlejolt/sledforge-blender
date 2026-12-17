@@ -29,6 +29,12 @@ for slot in ALL['slots']:
         cursor.location=line.spot(start+at*line.total);s.bit=kind;assert build(action='add')=={'FINISHED'}
         for k,v in extra.items():setattr(bpy.context.object.sf_bit,k,v)
     assert build(action='lay')=={'FINISHED'}
+    # Snow shaped or painted by hand is noticed, a fresh build and the grip preview are not.
+    me=sf.tools.terrain(s.root).data;assert not road.shaped(s.root)
+    v=me.vertices[0];z=v.co.z;v.co.z=z+1;assert road.shaped(s.root);v.co.z=z;assert not road.shaped(s.root)
+    g=me.attributes['SF Surface'].data[0];k=g.value;g.value=k+1;assert road.shaped(s.root);g.value=k;assert not road.shaped(s.root)
+    sf.tools.grip(me,[3]*len(me.polygons));assert not road.shaped(s.root)
+    me.vertices[0].co.z+=1
     snow=sf.tools.terrain(s.root);faces=len(snow.data.polygons)
     # Width and height follow the curve.
     line=road.curve_line(curve);q=start+.5*line.total
@@ -48,6 +54,7 @@ for slot in ALL['slots']:
     a=place();assert build(action='lay')=={'FINISHED'};b=place()
     assert len(sf.tools.terrain(s.root).data.polygons)==faces and all((a[k]-b[k]).length<.6 for k in a),[(k,(a[k]-b[k]).length) for k in a if (a[k]-b[k]).length>.6][:5]
     assert len(sf.remodel.whole(s.root)[0]['faces'])<=faces+40
+    assert not road.shaped(s.root)
     Path(s.output).unlink(missing_ok=True);Path(s.output).with_suffix('.cue').unlink(missing_ok=True)
     try:sf.export(s)
     except Exception as e:

@@ -9,7 +9,7 @@
 5. Open a clean scene. Hover over the 3D viewport, press **N** and choose **SledForge**. Use the file picker beside **Track 01 BIN** to select the original North American split data track. Keep the matching CUE and music tracks together. A merged BIN, PAL image or previously modified BIN will fail the integrity check.
 6. Select a course and click **Import disc course**. Choose an unused output filename such as **My Run.bin** in the disc folder. Test the resulting CUE in DuckStation. 
 
-The Node process runs locally. No game assets are bundled. To share the tool, distribute the ZIP and this guide. For old .blend projects, keep the earlier add-on for exporting the smaller scratch layouts. Import again or create a fresh route for the new paint controls.
+The Node process runs locally. No game assets are bundled. To share the tool, distribute the ZIP and this guide.
 
 ## Snowfield face tools
 
@@ -35,7 +35,7 @@ This builds a whole new track in the style of the course you imported, with its 
 2. Press **Edit the line**. Click a point and press **G** to move it, or **G Z** to raise and lower it. **Alt + S** makes the road wider or narrower at that point. **Ctrl + T** tilts it. To add a point, select two neighbors, right-click and choose **Subdivide**. Press **Tab** when done. Keep the start where it was, because the camera flight before the race always looks there.
 3. Set **Width**. 10 matches the original courses. Choose the **Banks**: high rock walls, ice, low snow, a ledge over the sea, or open ground.
 4. **Shift + right-click** on the road, choose a piece and press **Add at 3D cursor**. Slide it along later with **G**. It snaps to the road at the next build. With a piece selected, the panel shows its settings.
-5. Press **Build road**. Change anything and press it again, as often as you like. Signs, lanes, gates and props follow the road.
+5. Press **Build road**. Change anything and press it again, as often as you like. Signs, lanes, gates and props follow the road. Build road makes the snow from scratch, so shape or paint **Snowfield** by hand last. If you have, the button asks before it replaces your work.
 6. Press **Check track**, then **Write disc copy**.
 
 | Piece | What it does |

@@ -6,7 +6,7 @@ adds banking. Road pieces (empties) put jumps, caves and obstacles on it. Buildi
 Snowfield and moves lanes, starts, gates and props along with the road, so it can be repeated
 after every change. The old snow stays in the file, hidden, to lift landmarks from.
 """
-import bpy, bmesh, json, math
+import bpy, bmesh, hashlib, json, math
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.geometry import interpolate_bezier
@@ -500,6 +500,22 @@ def lift(c,s):
     bpy.ops.object.select_all(action='DESELECT');new.hide_set(False);new.select_set(True);c.view_layer.objects.active=new
     return new
 
+def fingerprint(mesh):
+    """Everything a person can change on the snow: shape, textures, grip and light. Not the grip preview."""
+    h=hashlib.sha1()
+    def add(data,name,size,kind):
+        a=np.empty(len(data)*size,kind);data.foreach_get(name,a);h.update(a.tobytes())
+    add(mesh.vertices,'co',3,np.float32);add(mesh.loops,'vertex_index',1,np.int32);add(mesh.polygons,'material_index',1,np.int32)
+    if mesh.uv_layers:add(mesh.uv_layers[0].data,'uv',2,np.float32)
+    for name in tools.layers[:2]:
+        if name in mesh.attributes:add(mesh.attributes[name].data,'color_srgb',4,np.float32)
+    for name in (remodel.GROUND,remodel.GRIP,'SF Surface'):
+        if name in mesh.attributes:add(mesh.attributes[name].data,'value',1,np.int32)
+    return h.hexdigest()
+def shaped(root):
+    """Would Build road throw away work on the snow? The first build keeps it as Old snow."""
+    return 'sf_built' in root and fingerprint(tools.terrain(root).data)!=root['sf_built']
+
 def lay(c,s):
     """Build the road. Returns (objects carried along, places that need attention)."""
     from . import run
@@ -542,7 +558,7 @@ def lay(c,s):
     carry(root,line,shape,before,json.loads(run(**request)))
     root['sf_line']=json.dumps(np.round(line.raw,3).tolist())
     root['sf_road']=json.dumps([dict(text=t,at=game_point(p)) for t,p in thin(notes)])
-    c.view_layer.update();return len(M.F),thin(notes)
+    root['sf_built']=fingerprint(me);c.view_layer.update();return len(M.F),thin(notes)
 def before_lane(root):
     """The lane as imported, to learn how the old trail picture was laid."""
     from . import run,xyz
@@ -702,6 +718,15 @@ class Road(bpy.types.Operator):
     bl_label='SledForge road'
     bl_options={'UNDO'}
     action:bpy.props.StringProperty()
+    def invoke(self,context,event):
+        s=context.scene.sf
+        if self.action=='lay' and s.root and track(s.root):
+            # Shape changes made in Edit Mode reach the mesh only on leaving it.
+            if context.mode!='OBJECT':bpy.ops.object.mode_set(mode='OBJECT')
+            if shaped(s.root):
+                return context.window_manager.invoke_confirm(self,event,title='Replace your snow?',icon='WARNING',confirm_text='Replace snow',
+                    message='Build road makes new snow. Changes you made to Snowfield by hand since the last build will be erased.')
+        return self.execute(context)
     def execute(self,c):
         s=c.scene.sf;a=self.action
         try:
@@ -716,7 +741,9 @@ class Road(bpy.types.Operator):
                 show=old.hide_get();old.hide_set(not show);o=old if show else None
             elif a=='edit':o=track(s.root)
             elif a=='lay':
-                faces,notes=lay(c,s);self.report({'WARNING'} if notes else {'INFO'},notes[0][0] if notes else f'Built the road, {faces} faces')
+                lost=shaped(s.root);faces,notes=lay(c,s)
+                if lost:self.report({'WARNING'},'Replaced snow that was changed by hand. Undo brings it back')
+                self.report({'WARNING'} if notes else {'INFO'},notes[0][0] if notes else f'Built the road, {faces} faces')
             if o:
                 bpy.ops.object.select_all(action='DESELECT');o.select_set(True);c.view_layer.objects.active=o
                 if a=='edit':bpy.ops.object.mode_set(mode='EDIT')
