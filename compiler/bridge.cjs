@@ -95,7 +95,7 @@ function decodeArt(art){
  }
  return images
 }
-function main(){
+function runJob(coarse){
  let bin=new Uint8Array(fs.readFileSync(source))
  check(require('crypto').createHash('sha256').update(bin).digest('hex')===sha,'Select the original USA/Canada Track 01 BIN.')
  if(request.apply){
@@ -117,7 +117,7 @@ function main(){
  }
  let note=''
  if(request.mesh){
-   const r=rebuild(bin,id,request.mesh)
+   const r=rebuild(bin,id,request.mesh,coarse)
    bin=r.bin
    note='Remodelled snow: '+r.changed+' ground points rebuilt'+(r.step>1?', colors simplified to fit the disc':'')
  }
@@ -271,6 +271,15 @@ function findSheet(source){
  for(const f of fs.readdirSync(dir).filter(f=>/^[^.].*\.cue$/i.test(f)).sort()){
    const text=fs.readFileSync(path.join(dir,f),'utf8')
    if(!text.startsWith(MARK)&&text.toLowerCase().includes(name))return text
+ }
+}
+// Props and pictures are packed after the snow. When they no longer fit, simpler snow colors may
+// still make room, so start over with those. Nothing is written before everything fits.
+function main(coarse=1){
+ try{runJob(coarse)}
+ catch(e){
+   if(!request.mesh||coarse===8||!/exceeds the disc slot/.test(e.message))throw e
+   main(coarse===1?4:8)
  }
 }
 try{main()}catch(e){console.error(e.stack);process.exitCode=1}

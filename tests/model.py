@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Models made elsewhere become landmarks. Set SLED_EMU to race past them too."""
-import bpy,json,math,os,sys,tempfile,zipfile
+import bpy,json,math,os,subprocess,sys,tempfile,zipfile
 import numpy as np
 from pathlib import Path
 from mathutils import Vector
@@ -59,6 +59,23 @@ def outward(o):
     m=sf.remodel.snow(o)[0];P=[sf.xyz(p) for p in m['points']];mid=sum(P,Vector())/len(P)
     return all((P[b]-P[a]).cross(P[c]-P[a]).dot((P[a]+P[b]+P[c])/3-mid)<0 for a,b,c in m['faces'])
 assert outward(red);red.scale.x=-1;c.view_layer.update();assert outward(red) and sum(sf.remodel.snow(red)[0]['ground'])==2;red.scale.x=1
+
+# A solid model is in the way where it stands, and racers must not have to pass through it.
+red.sf_model.solid=True;snowy=sf.remodel.whole(s.root)[0];stand=sf.remodel.solid(s.root,snowy)
+assert list(stand)==[red] and stand[red] and all(abs(p.x-red.location.x)<2.1 and abs(p.y-red.location.y)<2.1 for p in stand[red]) and not any(sf.remodel.snow(red)[0]['ground'])
+def about(word):op(action='check');return [p['text'] for p in json.loads(s.root['sf_report'])['problems'] if word in p['text']]
+home=red.location.copy();red.location=spot(40,0);assert about('Racers run into');red.location.z+=5;c.view_layer.update();assert not sf.remodel.solid(s.root,snowy)[red],'Sleds fit below it';red.location=spot(40,12);c.view_layer.update();assert not about('Racers run into');red.location=home
+# The ground map of the written disc has a bump there.
+code='''import {openAsBlob} from 'node:fs';import {Disc} from '%s/disc.js';import {loadCourse} from '%s/course.js'
+const d=await new Disc(await openAsBlob(process.argv[1])).open(),t=(await loadCourse(d,await d.program(),1,false)).terrain,[x,y,z]=process.argv.slice(2).map(Number)
+console.log(t.sample(x,y,z).height)'''%((ROOT/'tests/storm-js',)*2)
+def ground(p):return -float(subprocess.run(['node','--input-type=module','-e',code,'--',s.output,*[str(round(100*q)) for q in (p.x,-p.z-3,p.y)]],capture_output=True,text=True,check=True).stdout)/100
+for solid in (False,True):
+    red.sf_model.ride=False;red.sf_model.solid=solid;assert op(action='export')=={'FINISHED'};z=ground(red.location)
+    if solid:assert z-flat>2.5,(flat,z)
+    flat=z
+red.sf_model.ride=True
+red.sf_model.solid=False
 
 # A fine model is thinned out, and its detail can go back up.
 bpy.ops.mesh.primitive_monkey_add(size=500);head=c.object;head.modifiers.new('fine','SUBSURF').levels=3

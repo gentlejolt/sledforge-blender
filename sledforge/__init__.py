@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,6,0),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+           "blender":(4,3,0),"version":(0,6,1),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road,model
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
@@ -34,7 +34,7 @@ class Settings(bpy.types.PropertyGroup):
     style:EnumProperty(name='Banks',items=options(dict(glacier='Glacier',forest='Pine forest',rally='Snow rally',canyon='Canyon',plain='Plain')))
     width:IntProperty(name='Trail width',min=850,max=2100,default=1340)
     swap:BoolProperty(name='Replace signs if full',description='When a course has no room for more objects, use the places of its own signs',default=False)
-    bit:EnumProperty(name='Road piece',items=options(road.KINDS))
+    bit:EnumProperty(name='Road piece',items=options(road.PIECES))
     root:bpy.props.PointerProperty(type=bpy.types.Collection,poll=lambda self,v:is_track(v),update=switched)
 
 def disc(path):
@@ -235,7 +235,7 @@ def export(s,preview=False,check=False,share=None):
         if not key or key in road.KEYS:continue
         if key in keyed and key not in palette and key not in animals:raise ValueError('Duplicate original entity '+key)
         keyed[key]=o
-    mesh,faces=remodel.request(s.root,keyed)
+    mesh,faces=remodel.request(s.root,keyed);blocked=mesh.pop('blocked') if mesh else []
     for o in s.root.all_objects:
         key=o.get('sf_key')
         if not key or key in road.KEYS or (mesh and key=='Snowfield'):continue
@@ -261,7 +261,7 @@ def export(s,preview=False,check=False,share=None):
         return whole
     result=json.loads(result)
     notes=[result['note']] if result['note'] else []
-    s.root['sf_report']=json.dumps(dict(problems=result['problems']+strays(s),notes=notes))
+    s.root['sf_report']=json.dumps(dict(problems=result['problems']+blocked+strays(s),notes=notes))
     return result if check or share else result['path']
 
 def strays(s):

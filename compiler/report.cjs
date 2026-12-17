@@ -19,7 +19,8 @@ function report(c){
    else if(h-p[1]>900)add('Rider '+(i+1)+' starts high above the snow',p)
  }
  const size=['psx','box','clx'].reduce((n,k)=>n+c.files[k].raw.length,0)
- if(size>ROOM)add('Too much snow for the console by about '+Math.ceil((size-ROOM)/340)*10+' faces. Holes open under the sleds, or the race never loads. Remove faces nobody sees',pt(0x568))
+ const over=Math.max(size-ROOM,c.files.psx.raw.length-MESH)
+ if(over>0)add('Too much snow for the console by about '+Math.ceil(over/340)*10+' faces. Holes open under the sleds, or the race never loads. Remove faces nobody sees',pt(0x568))
  const n=g.getUint32(4,true)
  for(let l=0;l<g.getUint32(0,true);l++){
    let hole=0,first
@@ -47,6 +48,9 @@ function report(c){
 // Bytes of snow, cells and ground map. The largest original course, number 6, has
 // 480580. On Glacial Grind holes appeared between 493000 and 502000, and loading failed near 545000.
 const ROOM=490000
+// The mesh file on its own. The largest original has 338840 bytes. On Pine Valley 352832 drew well,
+// 372860 had holes and 378644 never loaded, although those totals were far below ROOM.
+const MESH=350000
 // Lane points between a crash and the place where its recovery box puts the rider.
 const AWAY=6
 // 64-unit steps. Glacial Grind has a gap of about 2000 units, the longest on the original disc.

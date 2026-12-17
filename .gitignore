@@ -7,7 +7,8 @@ __pycache__/
 *.CUE
 *.blend
 *.sledpatch
+!/examples/*.sledpatch
 *.blend1
 node_modules/
-# Custom tracks live outside this repository.
+# Custom tracks live outside this repository, apart from the example patch.
 /tracks/

@@ -229,7 +229,7 @@ function layArchive(d,list,count,boundary){
  list.forEach((f,i)=>{
  let offset=f.a
  if(i<count){
- offset=pos;check(pos+f.bytes.length<=boundary,'This remix exceeds the disc slot. Reduce the number of bends or objects.')
+ offset=pos;check(pos+f.bytes.length<=boundary,'This remix exceeds the disc slot by about '+Math.ceil((list.slice(i).reduce((n,f,j)=>i+j<count?n+f.bytes.length+3:n,pos)-boundary)/1024)+' KB. Use fewer faces, objects or pictures.')
  d.set(f.bytes,pos);pos=(pos+f.bytes.length+3)&~3
  }
  v.setUint32(k,offset);v.setUint32(k+4,f.bytes.length)

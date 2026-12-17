@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Snow and AI lanes whose points or faces were added, removed or replaced."""
-import bpy, json
+import bpy, json, math
 from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 from . import tools
@@ -91,7 +91,7 @@ def snow(o):
             out['keys'].append(key or '')
             out['uv'].append([max(0,min(255,round(q*256))) for _,j in corners for q in uv[j].uv])
             # New faces without a history carry sleds unless they are steep.
-            out['ground'].append(model.ride and (upright@t.normal).normalized().z<-.25 if model else ground[i]==1 or (ground[i]==0 and abs(t.normal.z)>.25))
+            out['ground'].append(model.ride and not model.solid and (upright@t.normal).normalized().z<-.25 if model else ground[i]==1 or (ground[i]==0 and abs(t.normal.z)>.25))
             out['grip'].append(paint[i]-1 if paint[i] else max(0,grip[i]-1))
             tops.append(i)
             if model and model.both:
@@ -111,6 +111,41 @@ def whole(root):
         for k in out:
             if k!='faces':out[k]+=more[k]
     return merge(out),tops,faces
+
+RIDER=1.8        # a sled with its rider fits below anything higher than this
+def solid(root,mesh):
+    """{model: points} where solid models stand in the way of a sled. The ground map turns them into steep bumps."""
+    from . import xyz
+    models=[o for o in root.all_objects if o.get('sf_key')=='piece' and o.sf_model.mesh and o.sf_model.solid];out={}
+    if not models:return out
+    snow=Ground([xyz(p) for p in mesh['points']],[f for f,g in zip(mesh['faces'],mesh['ground']) if g])
+    for o in models:
+        M=o.matrix_world;o.data.calc_loop_triangles();seen={}
+        for t in o.data.loop_triangles:
+            a,b,c=[M@o.data.vertices[i].co for i in t.vertices];n=max(1,math.ceil(max((b-a).length,(c-a).length,(c-b).length)/.4))
+            for i in range(n+1):
+                for j in range(n+1-i):
+                    p=a+(b-a)*(i/n)+(c-a)*(j/n);seen.setdefault((round(p.x/.3),round(p.y/.3),round(p.z/.6)),p)
+        out[o]=[]
+        for p in seen.values():
+            z=snow.near(p)
+            if z is not None and -.6<p.z-z<RIDER:out[o].append(Vector((p.x,p.y,z)))
+    return out
+
+def blocked(stand,lanes):
+    """Solid models that a racer of the game would hit. They follow their lane and steer around nothing."""
+    out=[];lines=[]
+    for o in lanes:
+        q=[(o.matrix_world@v.co).to_2d() for v in o.data.vertices];lines+=[(q[e.vertices[0]],q[e.vertices[1]]) for e in o.data.edges]
+    for o,points in stand.items():
+        for p in points:
+            q=p.to_2d()
+            def far(a,b):
+                d=b-a;t=min(1,max(0,(q-a).dot(d)/max(d.length_squared,1e-9)));return (a+d*t-q).length
+            if any(far(a,b)<1.2 for a,b in lines):
+                from . import game
+                out.append(dict(text=f'Racers run into {o.name}. Move it away from their lane',at=game(p)));break
+    return out
 
 def merge(mesh):
     """Share points that have the same place and colors. Every point costs the console memory."""
@@ -149,7 +184,7 @@ def lane(o):
 
 def request(root,items):
     """The engine's description of a remodelled course, or None when points only moved."""
-    from . import topology
+    from . import topology, game
     field=items['Snowfield']
     lanes=[items['lane%d'%i] for i in range(4) if 'lane%d'%i in items]
     recut=any(topology(o.data)!=o.get('sf_topology') for o in lanes)
@@ -157,6 +192,7 @@ def request(root,items):
     mesh,tops,faces=whole(root)
     mesh['road']='sf_line' in root      # the route is new, so nothing tied to the old one applies
     if recut:mesh['lanes']=[lane(o) for o in lanes]
+    stand=solid(root,mesh);mesh['solid']=[game(p) for q in stand.values() for p in q];mesh['blocked']=blocked(stand,lanes)
     return mesh,(tops,faces)
 
 class Ground:

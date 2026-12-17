@@ -42,6 +42,20 @@ The repository and add-on contain no game disc or extracted game assets. The add
 
 For detailed Windows setup and troubleshooting, see the [guide](GUIDE.md). For pictures of each step, see the [how-tos](docs/HOW-TO.md).
 
+## Try a track right away
+
+| | |
+|---|---|
+| ![Racing towards a crashed UFO beside the trail](docs/game-ufo.jpg) | ![A yeti standing over a gap in the trees](docs/game-yeti.jpg) |
+
+**Cryptid Country** is a narrow, twisting forest track with jumps, a cave, a crashed UFO and a crowd of cryptids. Three shortcuts are hidden along the way. It replaces Pine Valley.
+
+1. Download [Cryptid Country.sledpatch](examples/Cryptid%20Country.sledpatch) with the download button on that page.
+2. In the **SledForge** tab, choose your original Track 01 BIN, press **Apply track patch** and pick the file.
+3. Press **Play** and the track's name, then choose **Pine Valley** in the game.
+
+The patch holds no game files. It only works together with your own disc.
+
 ## First track
 
 1. In the sidebar, select your original Track 01 BIN and a course. Click **Import disc course**.
@@ -56,6 +70,12 @@ To add a model of your own, such as a lighthouse or a billboard, bring it in wit
 To build a new track, import a course and press **Start a road**. Bend the line, drop jumps, chasms, caves and other pieces on it, and press **Build road**. The road builder is optional, and you can shape everything by hand instead. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.
 
 To play a track somebody shared, choose your Track 01 BIN, press **Apply track patch** and pick the `.sledpatch` file. You do not need to import a course.
+
+## Design a track with an AI agent
+
+You can connect the agent of your choice, such as Claude, Codex or Cursor, to Blender and have it help you. Ask for one specific change, or describe a whole track and let it build that with SledForge's own tools. Cryptid Country was made this way.
+
+It needs [MCP for Blender](https://github.com/ahujasid/mcp-for-blender), a separate free project. See the [how-to](docs/HOW-TO.md#design-a-track-with-an-ai-agent) for the steps and some things to ask for.
 
 ## Current limitations
 

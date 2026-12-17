@@ -6,13 +6,14 @@ Short recipes with pictures. Each one starts with your original **Track 01 BIN**
 - [Build a new road](#build-a-new-road)
 - [Paint ice, grass and other textures](#paint-ice-grass-and-other-textures)
 - [Add your own model](#add-your-own-model)
+- [Design a track with an AI agent](#design-a-track-with-an-ai-agent)
 - [Test and share your track](#test-and-share-your-track)
 
 ## Play a track somebody shared
 
 ![The SledForge tab after applying a track patch, with a Play button and the course to choose](blender-share.jpg)
 
-1. Press **Apply track patch** and pick the `.sledpatch` file. You do not need to import a course.
+1. Press **Apply track patch** and pick the `.sledpatch` file. You do not need to import a course. No file yet? Try [Cryptid Country](../examples/Cryptid%20Country.sledpatch).
 2. SledForge makes a new disc copy beside your original, which it never changes.
 3. Press **Play** and the track's name. In the game, choose the course shown below the button.
 
@@ -52,6 +53,20 @@ Racers, lanes, signs and the finish follow the new road. The road builder is opt
 In the game:
 
 ![Racing past the oil rig](game-models.jpg)
+
+## Design a track with an AI agent
+
+1. Install SledForge and choose your original Track 01 BIN.
+2. Set up [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) by following its own instructions. It works with Claude, Codex, Cursor and other agents that support MCP.
+3. Keep Blender open. Give your agent the [guide](../GUIDE.md), so it knows what SledForge can do.
+4. Say what you want. Small requests work, and so do big ones:
+   - "Make the jump after the cave higher, and check the track."
+   - "Add a hidden shortcut that cuts off the last bend."
+   - "Put this lighthouse model beside the road and make it solid."
+   - "Build a whole new track on Pine Valley: narrow and twisty, with lots of jumps and a haunted theme."
+5. Press **Check track** and ride it yourself. Then tell the agent what to change.
+
+The agent runs code in your Blender, so save your project first and look over what it does. Keep the disc copy and the `.blend` to yourself, and share the `.sledpatch` file.
 
 ## Test and share your track
 

@@ -3,6 +3,7 @@
 SLOTS picks the courses, for example SLOTS=1,5,9. Set SLED_EMU to race the results too."""
 import bpy,json,os,sys,tempfile,zipfile
 from pathlib import Path
+import numpy as np
 from mathutils import Vector
 ROOT=Path(__file__).resolve().parents[1]
 stage=tempfile.TemporaryDirectory()
@@ -28,6 +29,32 @@ for slot in ALL['slots']:
         if extra.get('gap'):at=chasm
         cursor.location=line.spot(start+at*line.total);s.bit=kind;assert build(action='add')=={'FINISHED'}
         for k,v in extra.items():setattr(bpy.context.object.sf_bit,k,v)
+    # A shortcut on the stretch that bends most, where one saves time.
+    spots=[start+q*line.total for q in np.arange(.02,.98,.02)]
+    def saved(q):a,b=line.spot(q),line.spot(q+90);return 90-np.hypot(*(a-b)[:2])
+    for q in sorted(spots,key=saved,reverse=True):
+        cursor.location=line.spot(q);s.bit='path';assert build(action='add')=={'FINISHED'};way=bpy.context.object
+        try:ok=build(action='lay')=={'FINISHED'} and 'shortcut' not in s.root['sf_road'].lower()
+        except RuntimeError:ok=False
+        # An end on top of another piece, such as the ice of a split, starts with a step of its own.
+        trail=ok and road.curve_line(way,False);ends=[line.find(Vector(trail.spot(d)))[0] for d in (0,trail.total)] if ok else []
+        for o in road.tagged(s.root,'bit'):
+            b=line.find(o.location)[0];ok=ok and all(abs((e-b+line.total/2)%line.total-line.total/2)>o.sf_bit.length/2+o.sf_bit.gap+6 for e in ends)
+        if ok:break
+        bpy.data.objects.remove(way)
+    else:raise AssertionError((slot,'no place for a shortcut'))
+    snow=sf.tools.terrain(s.root);flag=snow.data.attributes[sf.remodel.GROUND].data
+    ride=sf.remodel.Ground([v.co for v in snow.data.vertices],[tuple(p.vertices) for p,g in zip(snow.data.polygons,flag) if g.value==1]);trail=road.curve_line(way,False);last=None
+    for d in np.arange(0,trail.total,.5):
+        # Rideable all the way, through both walls of the road, without a step.
+        z=ride.near(Vector(trail.spot(d)));assert z is not None and (last is None or abs(z-last)<1),(slot,d,last,z);last=z
+    # Pictures on the walls stand upright and are not mirrored, as on the original courses.
+    V,F,tex,uv,_=road.arrays(snow.data);sets=road.theme(slot,set(tex));up=right=total=0
+    for f in np.flatnonzero(np.isin(tex,[t for k in ('wall','upper','foot','mid','tips') for t in sets[k] if t!='SN01'])):
+        p,q=V[F[f]],uv[f];A=np.array([q[1]-q[0],q[2]-q[0]]);see=-np.cross(p[1]-p[0],p[2]-p[0]);size=np.linalg.norm(see)
+        if abs(np.linalg.det(A))<1e-4 or abs(see[2])>.8*size:continue
+        J=np.linalg.solve(A,np.array([p[1]-p[0],p[2]-p[0]]));total+=size;up-=size*np.sign(J[1][2]);right+=size*np.sign(J[0]@np.cross((0,0,1),see))
+    assert not total or min(up,right)>.8*total,(slot,up/total,right/total)
     assert build(action='lay')=={'FINISHED'}
     # Snow shaped or painted by hand is noticed, a fresh build and the grip preview are not.
     me=sf.tools.terrain(s.root).data;assert not road.shaped(s.root)

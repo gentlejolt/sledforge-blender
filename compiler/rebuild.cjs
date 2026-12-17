@@ -2,6 +2,7 @@
 // Courses whose snow mesh was remodelled: new vertices and faces instead of moved ones.
 // Everything derived from the mesh is written again: both lighting variants, the
 // drawing cells, the collision field and, if their length changed, the AI lanes.
+const BUMP=400        // height of the bump that stands for a solid model
 const LAYER_GAP=192   // the game picks the lower surface when the sled is this far below the upper one
 
 // Which snow faces carry a sled: an upward face with collision at its own height.
@@ -110,6 +111,13 @@ function rebuildCollision(c,m){
  const W=4*(w+1),H=4*(h+1),size=W*H
  const field=collisionField(c),now=surfaces(m,X,Z,W,H)
  const before=surfaces(original,X,Z,W,H)
+ // A solid model stops sleds with a steep bump at the corner nearest to each place where it stands.
+ const bumps=new Map()
+ for(const [x,y,z] of m.solid||[]){
+   const i=(Math.round((z-Z)/128)+2)*W+Math.round((x-X)/128)+2,k=now[i]?.findIndex(p=>Math.abs(p[0]-y)<150)??-1
+   if(k>=0&&!bumps.has(i))bumps.set(i,[[Math.max(-1984,now[i][k][0]-BUMP),1],...now[i].slice(k+1)])
+ }
+ bumps.forEach((p,i)=>{now[i]=p})
  const code=([y,g])=>{
    const q=Math.round(y/8)*8
    check(q>-1992&&q<7608,'Snow at Z '+(-y/100).toFixed(1)+' is outside the rideable height range of -76 to 19.9.')
@@ -198,13 +206,13 @@ function rebuildLanes(gam,lanes){
    g.setInt16(k+14,far.indexOf(Math.min(...far)),true)
  }
 }
-function rebuild(bin,id,m){
+function rebuild(bin,id,m,coarse=1){
  const c=readCourse(bin,id),list=entries(c.d)
  const nor=['','n'].map(p=>{const f=list.find(f=>f.name===p+'world'+id+'.nor');return f?.bytes.length?view(unpack(f.bytes)):null})
  const {raw:clx,...stats}=rebuildCollision(c,m)
  // Fine color steps compress poorly. The console shows 8-step color, so coarser steps are a
  // fair trade when the course would not fit its space on the disc.
- for(const step of [1,4,8]){
+ for(const step of [1,4,8].filter(q=>q>=coarse)){
    const raw=Object.fromEntries(Object.entries(c.files).map(([k,f])=>[k,f.raw.slice()]))
    raw.psx=rebuildMesh(c,m,false,step);raw.npsx=rebuildMesh(c,m,true,step)
    ;[raw.box,raw.nbox]=rebuildCells(m,[raw.psx,raw.npsx],nor)

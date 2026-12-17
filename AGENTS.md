@@ -17,6 +17,7 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | `tests/report.mjs` | Rebuilds all 14 original courses and checks that nothing moves, also where riders return after a crash |
 | `tests/storm-js/` | A separate disc reader, copied from the Storm JS port. Used to check the writer. Do not edit |
 | `playtest/` | Races exported discs in the real game, without a window |
+| `examples/` | One shared track as a patch. `tests/patch.py` checks that it still applies |
 | `docs/` | Picture how-tos. Screenshots are fine here, extracted game files are not. Retake them when the panel changes |
 | `ENGINE-NOTES.md` | File formats and game behavior, with evidence |
 
@@ -28,7 +29,7 @@ Blender calls `engine.cjs` with one JSON request on stdin and reads JSON or a pa
 - **Disc copies are 280 MB.** Use a temporary folder, keep one at a time and delete it straight away, also when a test fails.
 - Never write to the original BIN. The engine checks its SHA-256 and refuses to overwrite existing files.
 - An import followed by an untouched export must equal the original disc byte for byte, on all 14 courses.
-- **Custom tracks do not belong in this repository**, and they should not need a script. If a track idea cannot be built with the add-on's own buttons, improve the add-on.
+- **Custom tracks do not belong in this repository**, apart from `examples/Cryptid Country.sledpatch`, which the user chose as a track to try right away. Never add its `.blend` or disc copy. Other tracks stay out, and they should not need a script. If a track idea cannot be built with the add-on's own buttons, improve the add-on.
 - Commit or push only when the user says so.
 - The user is new to Blender. Anything they must do should be a button with a plain message.
 
@@ -60,11 +61,12 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - Patches come from strangers. Keep every length, offset and name checked in `readPatch`, `followRecipe` and `applyPatch`.
 - A patch changes one course, so one disc with several shared tracks is possible: only `sha` checks and the file handling stand in the way.
 - The road builder was raced on courses 1 to 11 with one sample road each (2026-12-16). All three AI riders finished everywhere. Roads on 12 to 14 were only exported and checked.
+- Shortcuts, Pine forest banks and narrow roads were raced on Pine Valley only (2026-12-17). The AI riders never take a shortcut. The playtest rider can, if its line is changed.
 - The minimap and menu name stay those of the replaced course.
 - Courses 12 to 14 have not been raced, because the saved state has them locked.
 - **Play in emulator** was used by hand with DuckStation on a Mac (2026-12-16), in an earlier version of the button. Windows paths in `find_emulator` are a best guess. Nothing has been tested on Windows, Linux or a console.
 - The emulator path lives in the add-on preferences, so it is never saved into a shared `.blend`.
-- Models of the user's own are scenery. Sleds ride on top but pass through walls, because the ground map holds only heights. Breakable or moving ones would need new archive files.
+- Models of the user's own are scenery, with two choices. Sleds ride on top, or bump into them. **Sleds bump into it** raises the ground map by 4 units at each 128-unit corner near the foot of the model (`remodel.solid`, `bumps` in `rebuild.cjs`), so it is a little wider than it looks. Breakable or moving ones would need new archive files.
 - Night light on models is matched to the course by numbers and has not been seen in the game.
 - Water, banners and existing props still need their original point counts.
 - No warning yet for long open descents that show black.
@@ -72,6 +74,8 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 ## Lessons
 
 - **Watch the total size of a course**, see ENGINE-NOTES. Holes under the sleds looked like a mesh fault for hours and were a memory limit.
+- **Watch the size of worldN.psx too.** It has a lower limit of its own, see ENGINE-NOTES. A course that never finishes loading is usually this.
+- **Compare textures with the original numerically.** Until 2026-12-17 the road builder hung every wall picture upside down and mirrored one side. Rock hid it. Trees did not.
 - **Judge landmarks in the game, not in Blender.** Blender shows the whole course. The game shows about 35 units, and a ramp hides whatever it leads to. Put a landmark beside or across a low straight.
 - **Measure claims.** Node's `COPYFILE_FICLONE` silently made full 280 MB copies on macOS. Only free space showed it.
 

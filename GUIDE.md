@@ -33,7 +33,7 @@ This builds a whole new track in the style of the course you imported, with its 
 
 1. Choose a course and press **Import disc course**. Scroll down to **Road** and press **Start a road**. A line appears along the old route.
 2. Press **Edit the line**. Click a point and press **G** to move it, or **G Z** to raise and lower it. **Alt + S** makes the road wider or narrower at that point. **Ctrl + T** tilts it. To add a point, select two neighbors, right-click and choose **Subdivide**. Press **Tab** when done. Keep the start where it was, because the camera flight before the race always looks there.
-3. Set **Width**. 10 matches the original courses. Choose the **Banks**: high rock walls, ice, low snow, a ledge over the sea, or open ground.
+3. Set **Width**. 10 matches the original courses. 8 or less gives a tight forest trail. Choose the **Banks**: high rock walls, ice, pine forest, low snow, a ledge over the sea, or open ground.
 4. **Shift + right-click** on the road, choose a piece and press **Add at 3D cursor**. Slide it along later with **G**. It snaps to the road at the next build. With a piece selected, the panel shows its settings.
 5. Press **Build road**. Change anything and press it again, as often as you like. Signs, lanes, gates and props follow the road. Build road makes the snow from scratch, so shape or paint **Snowfield** by hand last. If you have, the button asks before it replaces your work.
 6. Press **Check track**, then **Write disc copy**.
@@ -46,12 +46,15 @@ This builds a whole new track in the style of the course you imported, with its 
 | Squeeze | The road gets narrow, from one side or both |
 | Cave, ice arch | A tunnel, or a bridge of ice overhead |
 | Banks | Other banks for a stretch, on one side or both |
+| Shortcut | A narrow second way, with a line of its own. See below |
 
 A road may cross over itself when the levels are at least 6 units apart.
 
-**Landmarks.** After the first build, **Show old snow** brings back the original scenery. Press **Tab**, then **3**, point at something such as the ship and press **L** to select everything attached to it. **Lift selected faces as a landmark** makes a copy that you can move, turn and scale. The game only shows things about 35 units ahead, so put landmarks right beside the road.
+**Shortcuts.** Choose **Shortcut**, press **Add at 3D cursor**, then **Edit the line** and drag its points so that both ends touch the road. It saves time where it cuts off a bend. **Hide the ways in and out** keeps the road's walls in front of it. Sleds ride straight through them, so riders have to know the spot. A sign or a landmark beside it makes a good hint. The other racers stay on the road.
 
-**Size.** The console has little memory. If **Check track** says there is too much snow, use a shorter road, fewer open banks or fewer landmarks.
+**Landmarks.** After the first build, **Show old snow** brings back the original scenery. Press **Tab**, then **3**, point at something such as the ship and press **L** to select everything attached to it. **Lift selected faces as a landmark** makes a copy that you can move, turn and scale. The game only shows things about 35 units ahead, so put landmarks right beside the road. The camera is low, so the top of anything taller than about 6 units is out of the picture up close.
+
+**Size.** The console has little memory. If **Check track** says there is too much snow, use a shorter road, fewer open banks or fewer landmarks. A higher **Face length** also helps. Bends then look a little more angular.
 
 ## Add your own models
 
@@ -66,7 +69,8 @@ While the new model is selected, the panel shows its settings. You can change th
 
 - **Detail** is the most triangles to keep. Flat areas are simplified first, then tiny loose parts go, then the shape itself. Original scenery is very simple: an oil rig is little more than a box and its ladder is one flat rectangle. The picture does the work. Start low and raise it only if the shape suffers.
 - **Pictures** is the most textures to use. Each takes one of the few spare places shown under **Extra textures** and is cut down to 64 by 64 pixels and 15 colors. Plain colors cost nothing, so simple colored models are ideal. Anything beyond the limit gets its average color.
-- **Sleds can ride on it** gives its top a surface. Its walls stop nobody, so keep models beside the trail, not on it.
+- **Sleds can ride on it** gives its top a surface. Its walls stop nobody.
+- **Sleds bump into it** makes it solid where it stands on the snow. A hard hit throws the rider off. Sleds still fit under anything higher than a rider, such as between two wide legs. Leave a gap of at least 5 units. Keep solid models off the AI lanes, because the other racers steer around nothing. **Check track** warns about it.
 - **Show both sides** is for thin things such as flags and fences, which otherwise vanish from behind. It costs twice the faces.
 
 Colors come from the model's base color, picture or painted colors. Shine, bumps, glow and animation are not used. To change the model itself, edit the hidden original and add it again. Only use models you are allowed to share.

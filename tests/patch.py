@@ -82,6 +82,10 @@ with tempfile.TemporaryDirectory(prefix='sledforge-') as maker,tempfile.Temporar
         print('RACE',r.get('seconds'),r['problems'],flush=True);assert r['ok'],r
     subprocess.run(['node',str(ROOT/'tests/patch.mjs'),str(patch)],check=True);clean()
 
+    # Tracks people already have must keep working.
+    for example in sorted((ROOT/'examples').glob('*.sledpatch')):
+        assert bpy.ops.sled.apply(filepath=str(example))=={'FINISHED'} and Path(s.shared).stem.startswith(example.stem),example.name
+        clean()
     # A course made from a loop, in another place on the disc.
     s.slot='12';assert op(action='draft')=={'FINISHED'} and op(action='generate')=={'FINISHED'}
     root=s.root;assert 'sf_request' in root

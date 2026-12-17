@@ -28,6 +28,7 @@ class Model(bpy.types.PropertyGroup):
     faces:IntProperty(name='Detail',description='Most triangles to keep. Original landmarks use few and let the picture do the work',min=4,max=3000,default=300,update=again)
     pictures:IntProperty(name='Pictures',description='Most pictures to use. The rest of the model gets plain colors',min=0,max=8,default=2,update=again)
     ride:BoolProperty(name='Sleds can ride on it',description='Off: sleds pass through it',default=True)
+    solid:BoolProperty(name='Sleds bump into it',description='Stops sleds where the model stands on the snow. They still pass under anything higher than a rider, such as between two legs',default=False)
     both:BoolProperty(name='Show both sides',description='For thin things such as flags and fences. Costs twice the faces',default=False)
     note:StringProperty()
 
@@ -257,5 +258,6 @@ def panel(layout,s,c):
     box.operator('sled.workshop',text='Add selected model at 3D cursor').action='model'
     o=c.object
     if o and o.get('sf_key')=='piece' and o.sf_model.mesh:
-        for k in ('faces','pictures','ride','both'):box.prop(o.sf_model,k)
+        for k in ('faces','pictures','solid','ride','both'):
+            if k!='ride' or not o.sf_model.solid:box.prop(o.sf_model,k)
         box.label(text=o.sf_model.note,icon='INFO')

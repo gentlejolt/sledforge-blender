@@ -595,7 +595,7 @@ function layArchive(d,list,count,boundary){
  list.forEach((f,i)=>{
  let offset=f.a
  if(i<count){
- offset=pos;check(pos+f.bytes.length<=boundary,'This remix exceeds the disc slot. Reduce the number of bends or objects.')
+ offset=pos;check(pos+f.bytes.length<=boundary,'This remix exceeds the disc slot by about '+Math.ceil((list.slice(i).reduce((n,f,j)=>i+j<count?n+f.bytes.length+3:n,pos)-boundary)/1024)+' KB. Use fewer faces, objects or pictures.')
  d.set(f.bytes,pos);pos=(pos+f.bytes.length+3)&~3
  }
  v.setUint32(k,offset);v.setUint32(k+4,f.bytes.length)
@@ -1449,6 +1449,7 @@ function facePaint(points,faces,marks){
 // Courses whose snow mesh was remodelled: new vertices and faces instead of moved ones.
 // Everything derived from the mesh is written again: both lighting variants, the
 // drawing cells, the collision field and, if their length changed, the AI lanes.
+const BUMP=400        // height of the bump that stands for a solid model
 const LAYER_GAP=192   // the game picks the lower surface when the sled is this far below the upper one
 
 // Which snow faces carry a sled: an upward face with collision at its own height.
@@ -1557,6 +1558,13 @@ function rebuildCollision(c,m){
  const W=4*(w+1),H=4*(h+1),size=W*H
  const field=collisionField(c),now=surfaces(m,X,Z,W,H)
  const before=surfaces(original,X,Z,W,H)
+ // A solid model stops sleds with a steep bump at the corner nearest to each place where it stands.
+ const bumps=new Map()
+ for(const [x,y,z] of m.solid||[]){
+   const i=(Math.round((z-Z)/128)+2)*W+Math.round((x-X)/128)+2,k=now[i]?.findIndex(p=>Math.abs(p[0]-y)<150)??-1
+   if(k>=0&&!bumps.has(i))bumps.set(i,[[Math.max(-1984,now[i][k][0]-BUMP),1],...now[i].slice(k+1)])
+ }
+ bumps.forEach((p,i)=>{now[i]=p})
  const code=([y,g])=>{
    const q=Math.round(y/8)*8
    check(q>-1992&&q<7608,'Snow at Z '+(-y/100).toFixed(1)+' is outside the rideable height range of -76 to 19.9.')
@@ -1645,13 +1653,13 @@ function rebuildLanes(gam,lanes){
    g.setInt16(k+14,far.indexOf(Math.min(...far)),true)
  }
 }
-function rebuild(bin,id,m){
+function rebuild(bin,id,m,coarse=1){
  const c=readCourse(bin,id),list=entries(c.d)
  const nor=['','n'].map(p=>{const f=list.find(f=>f.name===p+'world'+id+'.nor');return f?.bytes.length?view(unpack(f.bytes)):null})
  const {raw:clx,...stats}=rebuildCollision(c,m)
  // Fine color steps compress poorly. The console shows 8-step color, so coarser steps are a
  // fair trade when the course would not fit its space on the disc.
- for(const step of [1,4,8]){
+ for(const step of [1,4,8].filter(q=>q>=coarse)){
    const raw=Object.fromEntries(Object.entries(c.files).map(([k,f])=>[k,f.raw.slice()]))
    raw.psx=rebuildMesh(c,m,false,step);raw.npsx=rebuildMesh(c,m,true,step)
    ;[raw.box,raw.nbox]=rebuildCells(m,[raw.psx,raw.npsx],nor)
@@ -1700,7 +1708,8 @@ function report(c){
    else if(h-p[1]>900)add('Rider '+(i+1)+' starts high above the snow',p)
  }
  const size=['psx','box','clx'].reduce((n,k)=>n+c.files[k].raw.length,0)
- if(size>ROOM)add('Too much snow for the console by about '+Math.ceil((size-ROOM)/340)*10+' faces. Holes open under the sleds, or the race never loads. Remove faces nobody sees',pt(0x568))
+ const over=Math.max(size-ROOM,c.files.psx.raw.length-MESH)
+ if(over>0)add('Too much snow for the console by about '+Math.ceil(over/340)*10+' faces. Holes open under the sleds, or the race never loads. Remove faces nobody sees',pt(0x568))
  const n=g.getUint32(4,true)
  for(let l=0;l<g.getUint32(0,true);l++){
    let hole=0,first
@@ -1728,6 +1737,9 @@ function report(c){
 // Bytes of snow, cells and ground map. The largest original course, number 6, has
 // 480580. On Glacial Grind holes appeared between 493000 and 502000, and loading failed near 545000.
 const ROOM=490000
+// The mesh file on its own. The largest original has 338840 bytes. On Pine Valley 352832 drew well,
+// 372860 had holes and 378644 never loaded, although those totals were far below ROOM.
+const MESH=350000
 // Lane points between a crash and the place where its recovery box puts the rider.
 const AWAY=6
 // 64-unit steps. Glacial Grind has a gap of about 2000 units, the longest on the original disc.
@@ -1959,7 +1971,7 @@ function decodeArt(art){
  }
  return images
 }
-function main(){
+function runJob(coarse){
  let bin=new Uint8Array(fs.readFileSync(source))
  check(require('crypto').createHash('sha256').update(bin).digest('hex')===sha,'Select the original USA/Canada Track 01 BIN.')
  if(request.apply){
@@ -1981,7 +1993,7 @@ function main(){
  }
  let note=''
  if(request.mesh){
-   const r=rebuild(bin,id,request.mesh)
+   const r=rebuild(bin,id,request.mesh,coarse)
    bin=r.bin
    note='Remodelled snow: '+r.changed+' ground points rebuilt'+(r.step>1?', colors simplified to fit the disc':'')
  }
@@ -2135,6 +2147,15 @@ function findSheet(source){
  for(const f of fs.readdirSync(dir).filter(f=>/^[^.].*\.cue$/i.test(f)).sort()){
    const text=fs.readFileSync(path.join(dir,f),'utf8')
    if(!text.startsWith(MARK)&&text.toLowerCase().includes(name))return text
+ }
+}
+// Props and pictures are packed after the snow. When they no longer fit, simpler snow colors may
+// still make room, so start over with those. Nothing is written before everything fits.
+function main(coarse=1){
+ try{runJob(coarse)}
+ catch(e){
+   if(!request.mesh||coarse===8||!/exceeds the disc slot/.test(e.message))throw e
+   main(coarse===1?4:8)
  }
 }
 try{main()}catch(e){console.error(e.stack);process.exitCode=1}
