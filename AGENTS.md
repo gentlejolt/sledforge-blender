@@ -11,6 +11,7 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | `sledforge/remodel.py` | Snow and lanes whose topology changed, and Fit to snow |
 | `sledforge/model.py` | Outside models as landmarks: simplifying, pictures, light, and which side is drawn |
 | `sledforge/engine.cjs` | **Generated.** Edit `compiler/*.cjs`, then run `python3 compiler/build.py` |
+| `compiler/patch.cjs` | Track patches: the format, making and applying them |
 | `compiler/` | The engine sources. They share one scope and are joined in the order listed in `build.py` |
 | `tests/*.py`, `smoke.py` | Blender tests against the packaged ZIP. `beginner.py` tries a newcomer's mistakes |
 | `tests/report.mjs` | Rebuilds all 14 original courses and checks that nothing moves, also where riders return after a crash |
@@ -36,7 +37,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 
 1. `python3 compiler/build.py`
 2. `blender --background --factory-startup --python-exit-code 1 --python tests/full.py`, with `ALL_SLOTS=1` before a release. Tests run the ZIP, so build first.
-3. The same for `smoke.py`, `tests/beginner.py`, `tests/model.py`, `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
+3. The same for `smoke.py`, `tests/beginner.py`, `tests/model.py`, `tests/patch.py`, `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
 4. `python3 playtest/suite.py [filter]` with `SLED_EMU` set. See `playtest/README.md`. File checks cannot tell you whether a race can be finished. This can.
 5. Look at the pictures too (`--shots`, `--every 2`). Wrong colors and backward signs pass every other check.
 
@@ -50,8 +51,13 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 5. `report.cjs` looks for problems. Its limits are calibrated so that all 14 original courses come out clean. Keep it that way.
 6. `writeBuild` clones the source and patches changed sectors. It only replaces files whose CUE starts with `REM Made by SledForge`.
 
+7. **Save track patch** compiles the same way, then `makePatch` compares the course archive with the original and checks that the patch gives the same disc before saving it. `applyPatch` needs no Blender scene.
+
 ## Known limits and ideas
 
+- **Patches people shared must keep working.** `SLEDPAT1` refers to files of the original disc by number, in the order of `library()`, and expects `pack()` output to fit. Never change `library()`. For another format, add a new name and keep reading the old one. `tests/patch.mjs` guards this.
+- Patches come from strangers. Keep every length, offset and name checked in `readPatch`, `followRecipe` and `applyPatch`.
+- A patch changes one course, so one disc with several shared tracks is possible: only `sha` checks and the file handling stand in the way.
 - The road builder was raced on courses 1 to 11 with one sample road each (2026-12-16). All three AI riders finished everywhere. Roads on 12 to 14 were only exported and checked.
 - The minimap and menu name stay those of the replaced course.
 - Courses 12 to 14 have not been raced, because the saved state has them locked.

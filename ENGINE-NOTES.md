@@ -101,6 +101,10 @@ The index means something else once a lane has new points. A new road on Lost Pe
 
 A 4-bit texture in a PSH archive has its own palette behind it. The 32-bit word at palette +8 says whether the game uses it: 16 means its own, other values mean a shared one. Most borrowed textures look right either way. The exceptions show as confetti in wrong colors, which Blender cannot show. Set the word to 16 for every texture that is copied in or drawn.
 
+## Course archives
+
+A build changes only the archive of its own course. Nothing else on the disc differs. Within it most files are merely packed again more tightly to make room, and their contents stay the same. Files from `LoadH` on keep their place. Pictures (`.psh`) keep almost all their bytes even when textures are added, because additions overwrite spare slots.
+
 ## Rebuilding a course from a new mesh
 
 - Vertex bytes +6, +7 and +11 are zero in every world mesh on the disc.

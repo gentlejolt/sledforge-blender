@@ -11,11 +11,12 @@ The sources share one scope and load in this order:
   paint     texture, lighting and grip painting
   rebuild   courses whose snow mesh was replaced
   report    warnings about tracks that compile but ride badly
+  patch     sharing a track as a small file
   bridge    the JSON interface used by Blender
 """
 from pathlib import Path
 import subprocess,zipfile
-PARTS='base props shapes flow model paint rebuild report bridge'.split()
+PARTS='base props shapes flow model paint rebuild report patch bridge'.split()
 ROOT=Path(__file__).resolve().parent.parent
 ADDON=ROOT/'sledforge'
 

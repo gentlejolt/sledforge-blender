@@ -6,6 +6,7 @@ __pycache__/
 *.cue
 *.CUE
 *.blend
+*.sledpatch
 *.blend1
 node_modules/
 # Custom tracks live outside this repository.

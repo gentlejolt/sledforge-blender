@@ -44,6 +44,8 @@ To add a model of your own, such as a lighthouse or a billboard, bring it in wit
 
 To build a new track, import a course and press **Start a road**. Bend the line, drop jumps, chasms, caves and other pieces on it, and press **Build road**. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.
 
+To play a track somebody shared, choose your Track 01 BIN, press **Apply track patch** and pick the `.sledpatch` file. You do not need to import a course.
+
 ## Current limitations
 
 Your own models become fixed scenery. They cannot move or be knocked over. After major terrain edits, press **Fit everything to snow** and look over scenery and hazards yourself. Exports use the selected original course slot and its menu name. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
@@ -52,7 +54,9 @@ All 14 original courses come back byte for byte when exported unchanged. Keep yo
 
 ## Sharing tracks and reporting problems
 
-A disc copy and a .blend file both contain the game's own data, so please do not post either. The usual way among modders is a patch file that others apply to their own original Track 01. SledForge does not make patches, so use a separate patch tool.
+Press **Save track patch** and share the small `.sledpatch` file, usually under 100 KB. Others press **Apply track patch** and get a playable copy of their own disc. The patch holds what you changed and points to the player's disc for the rest, so the game's pictures are not in it.
+
+A disc copy and a .blend file both contain the game's own data, so please do not post either.
 
 When you report a problem, name the course, your system, your Blender, Node and emulator versions, and what **Check track** says. Screenshots help. Please attach no game files.
 

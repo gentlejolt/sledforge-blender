@@ -219,12 +219,16 @@ function flowArchive(c,p,raw,resources){
  }
  }
  list.splice(split,0,...extras)
- let d=c.d,v=view(d),size=list.reduce((n,f)=>n+9+f.name.length,16),pos=(size+3)&~3,k=16
+ layArchive(c.d,list,split+extras.length,boundary)
+}
+// Write the first count files one after another. Those from the boundary on stay where they are.
+function layArchive(d,list,count,boundary){
+ let v=view(d),size=list.reduce((n,f)=>n+9+f.name.length,16),pos=(size+3)&~3,k=16
  d.fill(0,0,boundary);d.set([66,73,71,70])
  v.setUint32(4,size+list.reduce((n,f)=>n+f.bytes.length,0));v.setUint32(8,list.length);v.setUint32(12,size)
  list.forEach((f,i)=>{
  let offset=f.a
- if(i<split+extras.length){
+ if(i<count){
  offset=pos;check(pos+f.bytes.length<=boundary,'This remix exceeds the disc slot. Reduce the number of bends or objects.')
  d.set(f.bytes,pos);pos=(pos+f.bytes.length+3)&~3
  }

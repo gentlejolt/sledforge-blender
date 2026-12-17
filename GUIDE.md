@@ -100,6 +100,20 @@ This button opens your latest disc copy. SledForge does not include an emulator,
 
 It has been used with DuckStation on a Mac. Windows, Linux and other emulators are untested. An emulator must accept a CUE file on its command line. If yours does not, open the CUE from the emulator itself.
 
+## Share a track
+
+A finished disc copy is 280 MB and contains the game. A track patch holds only your changes, usually in less than 100 KB.
+
+**To share your track**, give it a good name under **New BIN**, since the patch and the track take that name. Press **Check track**, ride it, then press **Save track patch**. The file appears in the same folder and ends in `.sledpatch`. Press the button again after a change to replace it. Tell people which course the track replaces, and share only models and pictures you are allowed to.
+
+**To play somebody's track:**
+
+1. Choose your own original **Track 01 BIN**. There is no need to import a course.
+2. Press **Apply track patch** and pick the `.sledpatch` file. SledForge writes a new disc copy named after the track beside your original disc, which it never changes.
+3. Press **Play** and the track's name, then choose the course shown below the button.
+
+Everyone needs the same USA/Canada disc. A damaged download is refused. A patch makes a playable disc, not a Blender project, so keep your .blend file to go on working. Each patch makes a disc with one new track. Delete disc copies you no longer play, both the BIN and the CUE.
+
 ## What goes back to disc
 
 - **Terrain** exports vertex displacement to day and night geometry and updates the CLX collision grid. Coincident vertices share edits. Avoid folding faces or pulling the ground away from fixed decorations. Water and banners are separate NOR geometry where present. Moving a water plane doesn't change the physical hazard. Grip circles paint collision materials, including slush. Use uniform scale for radius. A wipeout box always forces a fall.
@@ -121,6 +135,7 @@ blender --background --factory-startup --python-exit-code 1 --python tests/remod
 blender --background --factory-startup --python-exit-code 1 --python tests/road.py
 blender --background --factory-startup --python-exit-code 1 --python tests/beginner.py
 blender --background --factory-startup --python-exit-code 1 --python tests/model.py
+blender --background --factory-startup --python-exit-code 1 --python tests/patch.py
 node tests/report.mjs
 ```
 
@@ -130,6 +145,7 @@ node tests/report.mjs
 - `tests/road.py` builds a road with every piece on it. `SLOTS=2,9` picks the courses. Set `SLED_EMU` to race the results.
 - `tests/beginner.py` makes the mistakes a newcomer makes and expects plain answers.
 - `tests/model.py` adds outside models of many kinds. Set `SLED_EMU` to race past them.
+- `tests/patch.py` saves patches and applies them to another copy of the disc. It also runs `tests/patch.mjs`, which damages and forges them.
 - `tests/report.mjs` rebuilds all 14 original courses from their snow and checks that the ground does not move.
 - `playtest/` races exported discs in the real game without a window. See its README. Agents and contributors should start with `AGENTS.md` in the repository.
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,5,0),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+           "blender":(4,3,0),"version":(0,6,0),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road,model
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
@@ -28,6 +28,8 @@ class Settings(bpy.types.PropertyGroup):
     source:StringProperty(name='Track 01 BIN',description='Track 01 of your own original USA/Canada disc. It is only read, never changed',subtype='FILE_PATH')
     slot:EnumProperty(name='Course',items=options({str(i+1):v for i,v in enumerate(courses)}))
     output:StringProperty(name='New BIN',description='The disc copy to write. Each track remembers its own',subtype='FILE_PATH',update=renamed)
+    shared:StringProperty(description='The last disc copy made from a track patch')
+    hint:StringProperty()
     kind:EnumProperty(name='Place',items=options(palette))
     style:EnumProperty(name='Banks',items=options(dict(glacier='Glacier',forest='Pine forest',rally='Snow rally',canyon='Canyon',plain='Plain')))
     width:IntProperty(name='Trail width',min=850,max=2100,default=1340)
@@ -221,8 +223,9 @@ def activate(ctx,root,o):
             bpy.ops.view3d.view_selected(use_all_regions=False)
         ctx.space_data.shading.color_type='TEXTURE'
 
-def export(s,preview=False,check=False):
-    """Write a disc copy. With preview or check, only compile it and return the engine's answer."""
+def export(s,preview=False,check=False,share=None):
+    """Write a disc copy. With preview or check, only compile it and return the engine's answer.
+    With share, write a track patch to that path instead."""
     bpy.context.view_layer.update()
     out=Path(bpy.path.abspath(s.output)).resolve()
     if not (preview or check) and (out.suffix.lower()!='.bin' or '"' in out.name):raise ValueError('Choose a filename ending in .bin')
@@ -247,7 +250,7 @@ def export(s,preview=False,check=False):
             objects.append(dict(kind=key,x=x,z=z,angle=math.degrees(o.matrix_world.to_euler().z)))
         elif mesh and 'lanes' in mesh and key.startswith('lane'):edits[key]=dict(points=mesh['lanes'][int(key[4:])])
         else:edits[key]=read(o)
-    result=run(**json.loads(s.root['sf_request']),output=str(out),preview=preview,check=check,report=not preview,replace=True,
+    result=run(**json.loads(s.root['sf_request']),output=str(out),preview=preview,check=check,report=not preview,replace=True,share=share,title=out.stem,
                mesh=mesh,paint=tools.payload(s.root,bool(mesh)),objects=objects,zones=zones,surfaces=surfaces,paths=paths,edits=edits,swap=s.swap)
     if preview:
         codes=json.loads(result)
@@ -259,7 +262,7 @@ def export(s,preview=False,check=False):
     result=json.loads(result)
     notes=[result['note']] if result['note'] else []
     s.root['sf_report']=json.dumps(dict(problems=result['problems']+strays(s),notes=notes))
-    return result if check else result['path']
+    return result if check or share else result['path']
 
 def strays(s):
     """Visible meshes that look like part of the track but will not be written."""
@@ -296,8 +299,8 @@ def find_emulator(chosen=''):
         if program.is_file():return program
     return None
 
-def play(s):
-    cue=Path(bpy.path.abspath(s.output)).with_suffix('.cue')
+def play(s,output=None):
+    cue=Path(bpy.path.abspath(output or s.output)).with_suffix('.cue')
     if not cue.is_file():raise ValueError('Write a disc copy first')
     prefs=preferences()
     program=find_emulator(prefs.emulator if prefs else '')
@@ -306,6 +309,20 @@ def play(s):
     extra=['--'] if 'duckstation' in program.name.lower() else []
     subprocess.Popen([str(program),*extra,str(cue)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
     return cue
+
+def share(s):
+    """Save the track as a patch beside its disc copy."""
+    path=Path(bpy.path.abspath(s.output)).with_suffix('.sledpatch')
+    if not path.parent.is_dir():raise ValueError('Choose a folder that exists under New BIN. The patch is saved there.')
+    return path,export(s,share=str(path))
+
+def apply(s,patch):
+    """Make a disc copy from someone's patch, beside the original disc."""
+    source=disc(s.source)
+    if not Path(patch).is_file():raise ValueError('Choose a track patch. Its name ends in .sledpatch')
+    made=json.loads(run(source=source,apply=str(patch),output=str(Path(source).parent)))
+    s.shared=made['path'];s.hint='In the game, choose '+courses[made['course']-1]
+    return made
 
 def place_prop(c,s):
     kind=s.kind
@@ -347,6 +364,8 @@ HELP=dict(
     fit='Move lanes, starts, triggers, wildlife and original props back to their height above the snow. Safe to repeat',
     check='Build the track in memory and list anything that would ride badly. Writes no file',
     export='Write a playable copy of your disc with this track on it. Your original is never changed',
+    share='Save this track as a small file that others can apply to their own disc. It does not include the original disc',
+    playshared='Open the track made from the last patch in your emulator',
     play='Open the latest disc copy of this track in your emulator')
 class Workshop(bpy.types.Operator):
     bl_idname='sled.workshop'
@@ -360,7 +379,7 @@ class Workshop(bpy.types.Operator):
     def execute(self,c):
         s=c.scene.sf
         try:
-            if self.action not in ('load','draft','generate'):ready(s)
+            if self.action not in ('load','draft','generate','playshared'):ready(s)
             if self.action=='draft':
                 root=collection('SledForge • Draw route',c.scene.collection)
                 root['sf_draft']=True
@@ -407,11 +426,38 @@ class Workshop(bpy.types.Operator):
                 problems=json.loads(s.root['sf_report'])['problems']
                 self.report({'WARNING'} if problems else {'INFO'},f'{len(problems)} things to look at' if problems else 'No problems found')
             elif self.action=='fit':self.report({'INFO'},f'Moved {remodel.fit(s)} points and objects onto the snow')
+            elif self.action=='share':
+                path,made=share(s)
+                problems=json.loads(s.root['sf_report'])['problems']
+                self.report({'WARNING'} if problems else {'INFO'},f"Saved {path.name}, {max(1,round(made['size']/1024))} KB, in the folder {path.parent.name}"+(f'. {len(problems)} things to look at, see Track check' if problems else ''))
+            elif self.action=='playshared':self.report({'INFO'},'Opening '+play(s,s.shared).name)
             elif self.action=='play':self.report({'INFO'},'Opening '+play(s).name)
             else:load(c,self.action=='generate')
         except Exception as e:
             self.report({'ERROR'},str(e))
             return {'CANCELLED'}
+        return {'FINISHED'}
+
+class ApplyPatch(bpy.types.Operator):
+    """Turn a track patch from someone else into a playable copy of your own disc. Your original is never changed"""
+    bl_idname='sled.apply'
+    bl_label='Apply track patch'
+    filepath:StringProperty(subtype='FILE_PATH')
+    filter_glob:StringProperty(default='*.sledpatch',options={'HIDDEN'})
+    def invoke(self,c,event):
+        try:disc(c.scene.sf.source)
+        except ValueError as e:
+            self.report({'ERROR'},str(e))
+            return {'CANCELLED'}
+        c.window_manager.fileselect_add(self)
+        return {'RUNNING_MODAL'}
+    def execute(self,c):
+        s=c.scene.sf
+        try:made=apply(s,bpy.path.abspath(self.filepath))
+        except Exception as e:
+            self.report({'ERROR'},str(e))
+            return {'CANCELLED'}
+        self.report({'INFO'},'Made '+Path(made['path']).with_suffix('.bin').name+'. '+s.hint+('' if made['music'] else '. No music: the original CUE is not beside your Track 01 BIN'))
         return {'FINISHED'}
 
 class Show(bpy.types.Operator):
@@ -453,6 +499,20 @@ class Panel(bpy.types.Panel):
         button('load','Import disc course')
         button('draft','New route from scratch')
         if c.mode!='OBJECT':box.label(text='Tab to finish editing')
+        prefs=preferences()
+        emulator=bool(find_emulator(prefs.emulator if prefs else ''))
+        def chooser(box):
+            if prefs:box.prop(prefs,'emulator')
+            if not emulator:box.label(text='Choose your emulator to play from here',icon='INFO')
+        shared=self.layout.box()
+        shared.label(text='Tracks from other people')
+        shared.operator('sled.apply',text='Apply track patch')
+        if s.shared:
+            row=shared.row()
+            row.enabled=emulator and Path(bpy.path.abspath(s.shared)).is_file()
+            row.operator('sled.workshop',text='Play '+Path(s.shared).stem).action='playshared'
+            shared.label(text=s.hint,icon='INFO')
+            if not s.root:chooser(shared)
         if not s.root:
             box.prop(s,'root',text='Active')
             return
@@ -484,15 +544,13 @@ class Panel(bpy.types.Panel):
         if len(found.get('problems',[]))>8:box.label(text=f"and {len(found['problems'])-8} more")
         box.prop(s,'output')
         button('export','Write disc copy')
-        prefs=preferences()
-        ready=find_emulator(prefs.emulator if prefs else '')
         row=box.row()
-        row.enabled=bool(ready) and bool(s.output) and Path(bpy.path.abspath(s.output)).with_suffix('.cue').is_file()
+        row.enabled=emulator and bool(s.output) and Path(bpy.path.abspath(s.output)).with_suffix('.cue').is_file()
         row.operator('sled.workshop',text='Play in emulator').action='play'
-        if prefs:box.prop(prefs,'emulator')
-        if not ready:box.label(text='Choose your emulator to play from here',icon='INFO')
+        chooser(box)
+        button('share','Save track patch')
 
-classes=(*road.classes,model.Model,tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,Show,Preferences,Panel)
+classes=(*road.classes,model.Model,tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,ApplyPatch,Show,Preferences,Panel)
 def register():
     for cls in classes:bpy.utils.register_class(cls)
     road.register()

@@ -96,9 +96,17 @@ function decodeArt(art){
  return images
 }
 function main(){
- check(slots.includes(id))
  let bin=new Uint8Array(fs.readFileSync(source))
  check(require('crypto').createHash('sha256').update(bin).digest('hex')===sha,'Select the original USA/Canada Track 01 BIN.')
+ if(request.apply){
+   const patch=fs.readFileSync(request.apply),{title,course}=readPatch(patch).head
+   // Name the disc after the track, and never write over another one.
+   let file,n=1
+   do file=path.join(output,title+(n>1?' '+n:'')+'.bin');while(n++<1000&&(fs.existsSync(file)||fs.existsSync(file.slice(0,-4)+'.cue')))
+   const {cue,music}=writeBuild(file,source,bin,applyPatch(bin,patch).bin,false)
+   return process.stdout.write(JSON.stringify({path:cue,title,course,music}))
+ }
+ check(slots.includes(id))
  if(request.prop)return process.stdout.write(JSON.stringify(scene(readCourse(bin,id))))
  if(request.catalog)return process.stdout.write(JSON.stringify(decodeArt(atlas(readCourse(bin,id),id))))
  const donorBin=bin
@@ -218,9 +226,15 @@ function main(){
    check(Buffer.compare(data,saved)===0,'Asset mismatch '+name)
  }
  if(request.check)return process.stdout.write(JSON.stringify({problems:report(after),note}))
- const {cue:path,music}=writeBuild(output,source,donorBin,bin,request.replace)
+ if(request.share){
+   check(!fs.existsSync(request.share)||fs.readFileSync(request.share).subarray(0,8).toString('latin1')===PATCH,'Choose another name. '+path.basename(request.share)+' already exists and is not a track patch.')
+   const {patch,fresh}=makePatch(donorBin,bin,id,request.title)
+   fs.writeFileSync(request.share,patch)
+   return process.stdout.write(JSON.stringify({path:request.share,size:patch.length,fresh,problems:report(after),note}))
+ }
+ const {cue:sheet,music}=writeBuild(output,source,donorBin,bin,request.replace)
  if(!music)note+=(note?'. ':'')+'No music: the original CUE is not beside your Track 01 BIN'
- console.log(request.report?JSON.stringify({path,problems:report(after),note}):path)
+ console.log(request.report?JSON.stringify({path:sheet,problems:report(after),note}):sheet)
 }
 const MARK='REM Made by SledForge'
 // A build shares its unchanged data with the source where the file system can clone files,
