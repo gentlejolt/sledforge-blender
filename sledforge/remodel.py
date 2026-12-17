@@ -94,6 +94,30 @@ def snow(o):
         return out,tops,faces
     finally:shape.to_mesh_clear()
 
+def whole(root):
+    """Snowfield and every landmark placed beside it, as one mesh. Also the faces of Snowfield itself."""
+    out,tops,faces=snow(tools.terrain(root))
+    for o in root.all_objects:
+        if o.get('sf_key')!='piece':continue
+        more=snow(o)[0];n=len(out['points'])
+        for f in more['faces']:out['faces'].append([i+n for i in f])
+        for k in out:
+            if k!='faces':out[k]+=more[k]
+    return merge(out),tops,faces
+
+def merge(mesh):
+    """Share points that have the same place and colors. Every point costs the console memory."""
+    seen,to,keep={},[],[]
+    for i,q in enumerate(zip(mesh['points'],mesh['day'],mesh['night'])):
+        k=tuple(map(tuple,q))
+        if k not in seen:seen[k]=len(keep);keep.append(i)
+        to.append(seen[k])
+    for k in ('points','day','night'):mesh[k]=[mesh[k][i] for i in keep]
+    mesh['faces']=[[to[i] for i in f] for f in mesh['faces']]
+    return mesh
+
+def pieces(root):return any(o.get('sf_key')=='piece' for o in root.all_objects)
+
 def lane(o):
     """Points of a lane in riding order, starting at its first point."""
     from . import game
@@ -122,8 +146,8 @@ def request(root,items):
     field=items['Snowfield']
     lanes=[items['lane%d'%i] for i in range(4) if 'lane%d'%i in items]
     recut=any(topology(o.data)!=o.get('sf_topology') for o in lanes)
-    if not changed(field) and not recut:return None,None
-    mesh,tops,faces=snow(field)
+    if not changed(field) and not recut and not pieces(root):return None,None
+    mesh,tops,faces=whole(root)
     if recut:mesh['lanes']=[lane(o) for o in lanes]
     return mesh,(tops,faces)
 
@@ -148,8 +172,8 @@ def fit(s):
     old=items['Snowfield']
     before=rideable([xyz(p) for p in old['points']],old['faces'],old['ground'])
     field=tools.terrain(root)
-    if changed(field):
-        mesh=snow(field)[0]
+    if changed(field) or pieces(root):
+        mesh=whole(root)[0]
         now=rideable([xyz(p) for p in mesh['points']],mesh['faces'],mesh['ground'])
     else:now=rideable([field.matrix_world@v.co for v in field.data.vertices],old['faces'],old['ground'])
     def shift(p,origin,default):

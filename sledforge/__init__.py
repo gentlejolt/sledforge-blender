@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-bl_info = {"name":"SledForge • PS1 Track Workshop","blender":(4,3,0),"version":(0,3,1),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
-from . import tools,remodel
+bl_info = {"name":"SledForge • PS1 Track Workshop","blender":(4,3,0),"version":(0,4,0),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+from . import tools,remodel,road
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
 from mathutils import Vector
@@ -22,6 +22,7 @@ class Settings(bpy.types.PropertyGroup):
     style:EnumProperty(name='Banks',items=options(dict(glacier='Glacier',forest='Pine forest',rally='Snow rally',canyon='Canyon',plain='Plain')))
     width:IntProperty(name='Trail width',min=850,max=2100,default=1340)
     swap:BoolProperty(name='Replace signs if full',default=False)
+    bit:EnumProperty(name='Road piece',items=options(road.KINDS))
     root:bpy.props.PointerProperty(type=bpy.types.Collection,poll=lambda self,v:'sf_request' in v or v.get('sf_draft',False)==True)
 
 def run(**data):
@@ -198,13 +199,13 @@ def export(s,preview=False,check=False):
     edits,objects,zones,surfaces,paths,keyed={},[],[],[],[],{}
     for o in s.root.all_objects:
         key=o.get('sf_key')
-        if not key:continue
+        if not key or key in road.KEYS:continue
         if key in keyed and key not in palette and key not in animals:raise ValueError('Duplicate original entity '+key)
         keyed[key]=o
     mesh,faces=remodel.request(s.root,keyed)
     for o in s.root.all_objects:
         key=o.get('sf_key')
-        if not key or (mesh and key=='Snowfield'):continue
+        if not key or key in road.KEYS or (mesh and key=='Snowfield'):continue
         if key=='pit':zones.append(read(o)['points'])
         elif key in animals:paths.append([animals[key],read(o)['points']])
         elif key in palette:
@@ -412,6 +413,7 @@ class Panel(bpy.types.Panel):
             return
         for group in s.root.children:box.prop(group,'hide_viewport',text=group.name,toggle=True,invert_checkbox=True)
         if c.object and 'sf_flag' in c.object and c.object.get('sf_key')!='pit':box.prop(c.object,'["sf_flag"]',text='Trigger flags')
+        road.panel(self.layout,s,c)
         tools.controls(self.layout,s,c)
         box=self.layout.box()
         box.prop(s,'kind')
@@ -434,12 +436,14 @@ class Panel(bpy.types.Panel):
         if prefs:box.prop(prefs,'emulator')
         if not ready:box.label(text='Choose your emulator to play from here',icon='INFO')
 
-classes=(tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,Show,Preferences,Panel)
+classes=(*road.classes,tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,Show,Preferences,Panel)
 def register():
     for cls in classes:bpy.utils.register_class(cls)
+    road.register()
     bpy.types.Collection.sf_tiles=bpy.props.CollectionProperty(type=tools.Tile)
     bpy.types.Scene.sf=bpy.props.PointerProperty(type=Settings)
 def unregister():
+    road.unregister()
     del bpy.types.Collection.sf_tiles
     del bpy.types.Scene.sf
     for cls in reversed(classes):bpy.utils.unregister_class(cls)

@@ -30,11 +30,11 @@ For detailed Windows setup and troubleshooting, see the [guide](GUIDE.md).
 4. Choose a new output BIN filename and click **Write disc copy**. When the matching original CUE is available, a new CUE is created and points to the original audio tracks.
 5. Open the new CUE in your emulator and select the original course name. Save your Blender project separately as a .blend file.
 
-To start fresh, choose a destination course and **New route from scratch**, edit the closed route, then click **Build track from loop**. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.
+To build a new track, import a course and press **Start a road**. Bend the line, drop jumps, chasms, caves and other pieces on it, and press **Build road**. See the [guide](GUIDE.md) for surface painting, textures, AI paths and export details.
 
 ## Current limitations
 
-The terrain editor preserves mesh topology. Arbitrary imported objects, reusable course pieces and shared track packages are not yet supported. Existing scenery, AI paths and triggers may need manual adjustment after major terrain edits. Exports use the selected original course slot and its menu name. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
+Objects from other programs cannot be imported as scenery. Existing scenery, AI paths and triggers may need manual adjustment after major terrain edits. Exports use the selected original course slot and its menu name. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
 
 Original tracks have passed unchanged round-trip checks. Modified examples were read back with Storm JS. Gameplay in DuckStation and on physical hardware needs further testing, particularly for new features. Keep your original disc image and test a copy.
 

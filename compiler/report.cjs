@@ -18,6 +18,8 @@ function report(c){
    else if(p[1]-h>600)add('Rider '+(i+1)+' starts under the snow',p)
    else if(h-p[1]>900)add('Rider '+(i+1)+' starts high above the snow',p)
  }
+ const size=['psx','box','clx'].reduce((n,k)=>n+c.files[k].raw.length,0)
+ if(size>ROOM)add('Too much snow for the console by about '+Math.ceil((size-ROOM)/340)*10+' faces. Holes open under the sleds, or the race never loads. Remove faces nobody sees',pt(0x568))
  const n=g.getUint32(4,true)
  for(let l=0;l<g.getUint32(0,true);l++){
    let hole=0,first
@@ -35,5 +37,8 @@ function report(c){
  if(!flags.includes(16))add('No trigger arms the finish, so laps will not count',pt(0x568))
  return problems
 }
+// Bytes of snow, cells and ground map. The largest original course, number 6, has
+// 480580. On Glacial Grind holes appeared between 493000 and 502000, and loading failed near 545000.
+const ROOM=490000
 // 64-unit steps. Glacial Grind has a gap of about 2000 units, the longest on the original disc.
 const HOLE=40

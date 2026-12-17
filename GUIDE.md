@@ -27,7 +27,33 @@ Select **Snowfield** in Terrain. Use **Tab** for Edit Mode and **3** on the numb
 3. Choose a fresh output such as My Run.bin in the original disc folder and press **Write disc copy**. Wait for completion. Writing again replaces your previous SledForge build of that name, and never any other file. If it finds the original matching CUE, the new CUE uses the original music tracks, so keep those files. On a Mac a build shares its unchanged data with your original disc and takes only a few megabytes. Press **Play in emulator** and choose the original course name. Restart instead of loading a save state.
 4. Save the .blend to continue later. The active collection stores its source path and target slot. Importing or generating another course hides the previous collection. To resume it, set Active and enable the collection's monitor in the Outliner. Visibility is for editing only. Export includes hidden entities. Keep personal .blend files local because they contain extracted game art.
 
-## Build a new course
+## Lay a new road
+
+This builds a whole new track in the style of the course you imported, with its own walls, caves and scenery.
+
+1. Choose a course and press **Import disc course**. Scroll down to **Road** and press **Start a road**. A line appears along the old route.
+2. Press **Edit the line**. Click a point and press **G** to move it, or **G Z** to raise and lower it. **Alt + S** makes the road wider or narrower at that point. **Ctrl + T** tilts it. To add a point, select two neighbors, right-click and choose **Subdivide**. Press **Tab** when done. Keep the start where it was, because the camera flight before the race always looks there.
+3. Set **Width**. 10 matches the original courses. Choose the **Banks**: high rock walls, ice, low snow, a ledge over the sea, or open ground.
+4. **Shift + right-click** on the road, choose a piece and press **Add at 3D cursor**. Slide it along later with **G**. It snaps to the road at the next build. With a piece selected, the panel shows its settings.
+5. Press **Build road**. Change anything and press it again, as often as you like. Signs, lanes, gates and props follow the road.
+6. Press **Check track**, then **Write disc copy**.
+
+| Piece | What it does |
+|---|---|
+| Jump | A ramp with a sharp edge. **Chasm after it** adds a gap. Falling in is a wipeout |
+| Tabletop, rollers | A flat-topped hill, or three bumps in a row |
+| Split around ice | A block of ice in the middle, with a way around on each side |
+| Squeeze | The road gets narrow, from one side or both |
+| Cave, ice arch | A tunnel, or a bridge of ice overhead |
+| Banks | Other banks for a stretch, on one side or both |
+
+A road may cross over itself when the levels are at least 6 units apart.
+
+**Landmarks.** After the first build, **Show old snow** brings back the original scenery. Press **Tab**, then **3**, point at something such as the ship and press **L** to select everything attached to it. **Lift selected faces as a landmark** makes a copy that you can move, turn and scale. The game only shows things about 35 units ahead, so put landmarks right beside the road.
+
+**Size.** The console has little memory. If **Check track** says there is too much snow, use a shorter road, fewer open banks or fewer landmarks.
+
+## Build a flat course from a loop
 
 Select the destination slot and press **New route from scratch**. Edit the example loop in top view (numpad 7). Move vertices in XY, subdivide edges for more control or dissolve intermediate vertices. You can replace the example route by keeping only vertex zero, extruding a chain, then selecting both ends and pressing F. Keep the first point at X −49, Y −21.8. Depart toward positive Y and return from below with room to line up. The terrain spans 262.44 × 251.16 Blender units, close to the mean of the 14 stock terrain meshes. Keep the centerline within X ±120 and Y ±114, including rounded corners. Super Snocross 4 uses a coarser 37 × 37 grid to fit its archive. Other slots use 55 × 53. Leave clearance between parallel trails. Use one closed loop with four or more vertices.
 

@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Build a new road with every piece on it, export it and read it back.
+SLOTS picks the courses, for example SLOTS=1,5,9. Set SLED_EMU to race the results too."""
+import bpy,json,os,sys,tempfile,zipfile
+from pathlib import Path
+from mathutils import Vector
+ROOT=Path(__file__).resolve().parents[1]
+stage=tempfile.TemporaryDirectory()
+zipfile.ZipFile(ROOT/'dist/SledForge-Blender.zip').extractall(stage.name)
+sys.path[:0]=[stage.name,str(ROOT/'playtest')]
+import sledforge as sf
+sf.register()
+s=bpy.context.scene.sf;road=sf.road;op=bpy.ops.sled.workshop;build=bpy.ops.sled.road;cursor=bpy.context.scene.cursor
+s.source=os.environ['STORM_BIN']
+folder=tempfile.TemporaryDirectory(prefix='sledforge-');s.output=folder.name+'/test.bin'
+PIECES=[(.12,'jump',{}),(.2,'rollers',{}),(.3,'split',{}),(.42,'cave',{}),(.55,'table',{}),(.65,'pinch',{}),(.72,'arch',{}),(.82,'jump',dict(gap=6)),(.9,'banks',dict(style='ledge'))]
+ALL=dict(slots=range(1,15)) if os.environ.get('ALL_SLOTS') else dict(slots=[int(q) for q in os.environ.get('SLOTS','5,2,9').split(',')])
+failed=[]
+for slot in ALL['slots']:
+    for o in list(bpy.data.objects):bpy.data.objects.remove(o)
+    s.slot=str(slot);op(action='load')
+    assert build(action='begin')=={'FINISHED'}
+    curve=road.track(s.root);line=road.curve_line(curve);start=line.find(next(o for o in road.tagged(s.root,'bit')).location)[0]
+    # A chasm needs a straight. Take the straightest stretch between two other pieces.
+    def bend(q):return max(abs(float(line.at('k',start+q*line.total+d))) for d in range(-30,16))
+    chasm=min((q/200 for q in range(10,190) if all(abs(q/200-p[0])*line.total>35+20*(p[1]=='cave') for p in PIECES if not p[2].get('gap'))),key=bend)
+    for at,kind,extra in PIECES:
+        if extra.get('gap'):at=chasm
+        cursor.location=line.spot(start+at*line.total);s.bit=kind;assert build(action='add')=={'FINISHED'}
+        for k,v in extra.items():setattr(bpy.context.object.sf_bit,k,v)
+    assert build(action='lay')=={'FINISHED'}
+    snow=sf.tools.terrain(s.root);faces=len(snow.data.polygons)
+    # Width and height follow the curve.
+    line=road.curve_line(curve);q=start+.5*line.total
+    ground=sf.remodel.Ground([v.co for v in snow.data.vertices],[tuple(p.vertices) for p in snow.data.polygons])
+    for d in (-3,0,3):
+        p=Vector(line.spot(q,d));assert abs(ground.near(p)-p.z)<1.2,(slot,d,ground.near(p),p.z)
+    # No lane point may lie in a chasm, where a crashed rider would be put back again and again.
+    gap=next(o for o in road.tagged(s.root,'bit') if o.sf_bit.gap);g=line.find(gap.location)[0]
+    for o in road.tagged(s.root,'lane0'):
+        for v in o.data.vertices:
+            away=(line.find(o.matrix_world@v.co)[0]-g+line.total/2)%line.total-line.total/2;assert not -4<away<gap.sf_bit.gap,(slot,away)
+    # A landmark from the old snow joins the export. Building again keeps everything in place.
+    old=road.tagged(s.root,'oldsnow')[0];old.hide_set(False);bpy.ops.object.select_all(action='DESELECT');bpy.context.view_layer.objects.active=old;old.select_set(True)
+    old.data.polygons.foreach_set('select',[i<40 for i in range(len(old.data.polygons))]);assert build(action='lift')=={'FINISHED'}
+    mark=bpy.context.object;assert len(mark.data.polygons)==40;low=line.s[line.z.argmin()];mark.location=line.spot(low,0,6)
+    place=lambda:{o['sf_key']:o.matrix_world.translation.copy() for o in s.root.all_objects if o.get('sf_key') and o.type=='MESH' and o['sf_key'].endswith('.psx')}
+    a=place();assert build(action='lay')=={'FINISHED'};b=place()
+    assert len(sf.tools.terrain(s.root).data.polygons)==faces and all((a[k]-b[k]).length<.6 for k in a),[(k,(a[k]-b[k]).length) for k in a if (a[k]-b[k]).length>.6][:5]
+    assert len(sf.remodel.whole(s.root)[0]['faces'])<=faces+40
+    Path(s.output).unlink(missing_ok=True);Path(s.output).with_suffix('.cue').unlink(missing_ok=True)
+    try:sf.export(s)
+    except Exception as e:
+        print('ROAD',slot,faces,'faces, not written:',str(e).splitlines()[-1],flush=True);failed.append(slot);continue
+    if os.environ.get('SHOTS'):bpy.ops.wm.save_as_mainfile(filepath=f"{os.environ['SHOTS']}/road{slot}.blend",copy=True)
+    report=json.loads(s.root['sf_report'])
+    print('ROAD',slot,faces,'faces',round(line.total),'long',[p['text'] for p in report['problems']],flush=True)
+    if any('Too much' not in p['text'] for p in report['problems']):failed.append(slot)
+    if os.environ.get('SLED_EMU') and slot<=11:
+        import playtest
+        shots=os.environ.get('SHOTS')
+        for wait in (0,20,30):
+            r=playtest.race(Path(s.output).with_suffix('.cue'),slot,wait=wait,shots=shots and f'{shots}/road{slot}.png')
+            if r['ok']:break
+        print('RACE',slot,r.get('seconds'),r['problems'],flush=True)
+        if not r['ok']:failed.append(slot)
+folder.cleanup();stage.cleanup()
+assert not failed,failed
+print('Road tests passed')

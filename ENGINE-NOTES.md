@@ -101,6 +101,18 @@ Sled contact at 0x4142c uses a radius of 68 per sled and the integer distance at
 From `playtest/`, which runs the North American disc in PCSX-ReARMed. These are observations, not traced code.
 
 - **Faces are drawn from one side only, the side Blender shows as the back.** On original snow, (b − a) × (c − a) points along +Y, which is down. Faces wound the other way vanish from above and show from below, yet still carry sleds. Found on Wake of the North Star, where collision was perfect and the trail invisible. Blender draws both sides, so it cannot show this.
+- **A course has a memory budget.** Add the unpacked sizes of worldN.psx, worldN.box and worldN.clx. The largest original, course 6, has 480580 bytes. On Glacial Grind, 493000 drew perfectly. From about 502000 the faces nearest the camera went missing, which shows sky or black under the sleds. Near 545000 the loading screen never ended. Faces cost 28 bytes, points 12, cells 4. Removing faces on the far side of the map cured holes at the start, so only the total counts. `report.cjs` warns above 490000.
+- Scenery appears about 35 units ahead, cell by cell.
+- After a wipeout a rider is put on the nearest AI lane point, at the height of the snow there. A lane point inside a chasm traps its rider for good. One just before a gap leaves no room to get up to speed.
+- AI lanes run straight between points. Removing points around a chasm in a bend makes the lanes cut the corner, and riders jam against the inner bank. `road.py` keeps points closer there and never exceeds 61 per lane.
+- A chasm whose floor has a type 2 trigger box works. With gaps too long to clear, all four riders wiped out, came back behind the gap and finished.
+- Big faces are painted in rough order of distance, so sea under a road shows through it. Start the sea beside the road. Turn faces on the outside of a bank away from the trail for the same reason.
+- The camera flight before a race uses fixed places on the original course. Keep the start line where it was, or the flight shows empty map. Seen on Glacial Grind.
+- Each trigger box with flag 0 carries a number at +12 that matches a segment at 0x1bb8 + 20 × number. Type 9 marks an unused segment. Their purpose is unknown. Moving all 33 out of reach on Glacial Grind changed neither the picture nor the race.
+- Vertex colors around 200, 221, 237 give Glacial Grind's normal snow. Much brighter values wash the trail texture out to white.
+- Sleds run at 15 to 19 Blender units a second, also down a long 0.35 slope, so a dive adds little. Gravity is about 20 units a second squared. Airtime comes from lip height: a 0.36 lip with a 3 unit drop gave 0.3 s, and a 0.5 lip with a 13 unit drop gave 1.4 s and 18 units of distance.
+- The breakable ice wall of Glacial Grind works across the whole trail. All riders smash through it without being held up.
+- A wipeout box in water beside the trail resets the rider, who carries on.
 - The four sled records start at RAM 0xd8758, 0x530 bytes apart. Position is three 32-bit words. Two shorts at +0x11c and +0x120 give the X and Z of a point that turns with the sled, about 43 degrees off its heading.
 - Sleds are placed at the GAM starting grid, then drop onto the snow during the countdown.
 - Raising AI lanes to follow a new hill made no clear difference to whether the game's riders finished, on Kodiak Canyon, Perilous Pass and Super Snocross 2. X and Z seem to matter far more than height.

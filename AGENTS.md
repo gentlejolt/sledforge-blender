@@ -7,6 +7,7 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | Path | What it is |
 |---|---|
 | `sledforge/__init__.py`, `tools.py` | The Blender add-on: panel, import, export, painting |
+| `sledforge/road.py` | The road builder: road curve, pieces, landmarks, scenery per course, and moving lanes, gates and props to the new road |
 | `sledforge/remodel.py` | Snow and lanes whose topology changed, and Fit to snow |
 | `sledforge/engine.cjs` | **Generated.** Edit `compiler/*.cjs`, then run `python3 compiler/build.py` |
 | `compiler/` | The engine sources. They share one scope and are joined in the order listed in `build.py` |
@@ -14,7 +15,6 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | `tests/report.mjs` | Rebuilds all 14 original courses and checks that nothing moves |
 | `tests/storm-js/` | A separate disc reader, copied from the Storm JS port. Used to check the writer. Do not edit |
 | `playtest/` | Races exported discs in the real game, without a window |
-| `tracks/` | Custom tracks and the scripts that made them |
 | `ENGINE-NOTES.md` | File formats and game behavior, with evidence |
 
 Blender calls `engine.cjs` with one JSON request on stdin and reads JSON or a path back. One Blender unit is 100 game units. Blender `(x, y, z)` is game `(x, -z, y)`, so **game Y grows downward**.
@@ -25,6 +25,8 @@ Blender calls `engine.cjs` with one JSON request on stdin and reads JSON or a pa
 - **Disc copies are 280 MB.** Use a temporary folder, keep one at a time and delete it straight away, also when a test fails.
 - Never write to the original BIN. The engine checks its SHA-256 and refuses to overwrite existing files.
 - An import followed by an untouched export must equal the original disc byte for byte, on all 14 courses.
+- **Custom tracks do not belong in this repository**, and they should not need a script. If a track idea cannot be built with the add-on's own buttons, improve the add-on.
+- Commit or push only when the user says so.
 - The user is new to Blender. Anything they must do should be a button with a plain message.
 
 ## How to check a change
@@ -33,7 +35,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 
 1. `python3 compiler/build.py`
 2. `blender --background --factory-startup --python-exit-code 1 --python tests/full.py`, with `ALL_SLOTS=1` before a release. Tests run the ZIP, so build first.
-3. The same for `tests/remodel.py`, then `node tests/report.mjs`.
+3. The same for `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
 4. `python3 playtest/suite.py [filter]` with `SLED_EMU` set. See `playtest/README.md`. File checks cannot tell you whether a race can be finished. This can.
 
 ## How an export flows
@@ -41,11 +43,13 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 1. `export()` collects edits by `sf_key`. `remodel.request()` decides whether snow or lanes changed topology.
 2. If not, points are moved in the original files and their fine collision detail survives (`compile` in `model.cjs`).
 3. If so, the request carries a `mesh`. `rebuild.cjs` first writes a course with the new snow, then the normal path applies props, triggers and the rest to that. Imported faces carry `SF Source`, `SF Ground` and `SF Base Grip` attributes, which Blender copies to new faces.
-4. `report.cjs` looks for problems. Its limits are calibrated so that all 14 original courses come out clean. Keep it that way.
-5. `writeBuild` clones the source and patches changed sectors. It only replaces files whose CUE starts with `REM Made by SledForge`.
+4. `road.py` writes an ordinary Snowfield mesh plus `piece` objects, which `remodel.whole()` merges. `road`, `bit` and `oldsnow` objects are never exported. **Build road** can be pressed again and again: it must not move anything when the road has not changed.
+5. `report.cjs` looks for problems. Its limits are calibrated so that all 14 original courses come out clean. Keep it that way.
+6. `writeBuild` clones the source and patches changed sectors. It only replaces files whose CUE starts with `REM Made by SledForge`.
 
 ## Known limits and ideas
 
+- The road builder was raced on courses 1 to 11 with one sample road each (2026-12-16). All three AI riders finished everywhere. The autopilot once got stuck on course 7. Roads on 12 to 14 were only exported and checked.
 - The minimap and menu name stay those of the replaced course.
 - Courses 12 to 14 have not been raced, because the saved state has them locked.
 - The user clicked Play with DuckStation on a Mac and it worked (2026-12-16, before the button was renamed and its emulator search rewritten). Windows paths in `find_emulator` are a best guess. Nothing has been tested on Windows, Linux or a console.
@@ -55,6 +59,8 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 
 ## Lessons
 
+- **Watch the total size of a course**, see ENGINE-NOTES. Holes under the sleds looked like a mesh fault for hours and were a memory limit.
+- **Judge landmarks in the game, not in Blender.** Blender shows the whole course. The game shows about 35 units, and a ramp hides whatever it leads to. Put a landmark beside or across a low straight.
 - **Measure claims.** Node's `COPYFILE_FICLONE` silently made full 280 MB copies on macOS. Only free space showed it.
 
 - **Compare with the original course before blaming the exporter.** Riders jam in tight spots on some stock courses too, depending on traffic. `playtest.py --wait` reshuffles the race.
