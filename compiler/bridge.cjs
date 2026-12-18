@@ -30,7 +30,7 @@ function scene(c){
  }
  for(let i=0;i<u(0);i++){
    const k=0x590+i*512
-   add('lane'+i,'AI lane '+(i+1),pts(k,u(4)),{k,loop:true})
+   add('lane'+i,'AI lane '+(i+1),pts(k,u(4)),{k,loop:true,flags:seq(u(4),j=>g.getUint16(k+8*j+6,true)&15)})
  }
  for(let i=0;i<u(8);i++){
    const k=0x1590+116*i
@@ -149,7 +149,11 @@ function runJob(coarse){
    check(e&&e.points.length===item.points.length,'Restore original point count for '+item.label)
    // Blender may return 180 degrees as -2048 instead of 2048. Keep the disc value for equal headings.
    if(item.yaw!==undefined&&(e.yaw-item.yaw)%4096===0)e.yaw=item.yaw
-   if(same(e.points,item.points)&&e.yaw===item.yaw&&e.flag===item.flag)continue
+   if(e.flags!==undefined){
+     check(item.flags&&e.flags.length===item.points.length&&e.flags.every(f=>Number.isInteger(f)&&f>=0&&f<16),'Lane rules do not match the points of '+item.label)
+     if(same(e.flags,item.flags))delete e.flags
+   }
+   if(same(e.points,item.points)&&e.yaw===item.yaw&&e.flag===item.flag&&e.flags===undefined)continue
    changes.push(item)
    if(item.key==='Snowfield'){
      e.points.forEach(([x,y,z],i)=>{
@@ -184,18 +188,20 @@ function runJob(coarse){
  }
  p.patch=raw=>{
    const g=view(raw.gam)
-   for(const {key,k,loop,faces} of changes){
+   for(const {key,k,loop,faces,points:was} of changes){
      if(faces)continue
-     const {points,yaw,flag}=request.edits[key]
+     const {points,yaw,flag,flags}=request.edits[key]
      if(flag!==undefined)g.setUint8(k+18,flag)
      if(yaw!==undefined)g.setInt16(k+6,yaw,true)
      points.forEach((pt,i)=>{
        const off=k+i*(flag===undefined?8:6)
        put(g,off,pt)
        if(loop){
-         const [x,,z]=points[(i+1)%points.length]
+         const j=(i+1)%points.length,[x,,z]=points[j],low=flags?flags[i]:g.getUint16(off+6,true)&15
          check(x!==pt[0]||z!==pt[2],'Overlapping AI waypoints')
-         g.setInt16(off+6,(Math.round(Math.atan2(x-pt[0],z-pt[2])*2048/Math.PI)<<4)|(g.getUint16(off+6,true)&15),true)
+         // Where neither end moved, only the rules changed: keep the heading from the disc.
+         const heading=same(pt,was[i])&&same(points[j],was[j])?g.getUint16(off+6,true)>>4:Math.round(Math.atan2(x-pt[0],z-pt[2])*2048/Math.PI)
+         g.setInt16(off+6,(heading<<4)|low,true)
        }
      })
    }

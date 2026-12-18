@@ -9,6 +9,7 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | `sledforge/__init__.py`, `tools.py` | The Blender add-on: panel, import, export, painting |
 | `sledforge/road.py` | The road builder: road curve, pieces, landmarks, scenery per course, and moving lanes, gates and props to the new road |
 | `sledforge/remodel.py` | Snow and lanes whose topology changed, and Fit to snow |
+| `sledforge/lanes.py` | Lane rules: where CPU riders may change lane, the buttons, and the colored points |
 | `sledforge/model.py` | Outside models as landmarks: simplifying, pictures, light, and which side is drawn |
 | `sledforge/engine.cjs` | **Generated.** Edit `compiler/*.cjs`, then run `python3 compiler/build.py` |
 | `compiler/patch.cjs` | Track patches: the format, making and applying them |
@@ -39,7 +40,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 
 1. `python3 compiler/build.py`
 2. `blender --background --factory-startup --python-exit-code 1 --python tests/full.py`, with `ALL_SLOTS=1` before a release. Tests run the ZIP, so build first.
-3. The same for `smoke.py`, `tests/beginner.py`, `tests/model.py`, `tests/patch.py`, `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
+3. The same for `smoke.py`, `tests/beginner.py`, `tests/lanes.py`, `tests/model.py`, `tests/patch.py`, `tests/remodel.py` and `tests/road.py` (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
 4. `python3 playtest/suite.py [filter]` with `SLED_EMU` set. See `playtest/README.md`. File checks cannot tell you whether a race can be finished. This can.
 5. Look at the pictures too (`--shots`, `--every 2`). Wrong colors and backward signs pass every other check.
 
@@ -70,6 +71,8 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - Night light on models is matched to the course by numbers and has not been seen in the game.
 - Water, banners and existing props still need their original point counts.
 - No warning yet for long open descents that show black.
+- Lane rules (flags) are set per point with the **CPU riders** buttons and kept in point attributes, see ENGINE-NOTES "What SledForge writes". A new road gets the Snocross flags 2, 3, 3, 1 everywhere (`laneFlags` in `base.cjs`, `FREE` in `lanes.py`, keep them equal). Keep and free were raced on Pine Valley (2026-12-17). Catch-up points have not been raced, because they only act on riders far behind the player. The colored points are drawn by a viewport handler and cannot be checked in `--background`; look at them in a real window.
+- Sled tuning is not in the add-on. It works by editing `ratings.txt` (and likely `upgrades.txt`) in LOAD00.BIG, not in the course, see ENGINE-NOTES "Sled stats". That changes the whole game, not one track, and `SLEDPAT1` cannot carry it, because it holds one course from 1 to 14. Stats stop at 107 and top speed stops mattering near 65 to 90. Faster classes work by changing entries 26 to 31 of the table at 0xa3550 in the game program, tested on two discs made by hand (ENGINE-NOTES "Ludicrous speed", "One class up"). The add-on has never written the program file. A real fourth class means changing its code: setting the class to 1000 made sleds slower.
 
 ## Lessons
 
@@ -82,6 +85,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - **Compare with the original course before blaming the exporter.** Riders jam in tight spots on some stock courses too, depending on traffic. `playtest.py --wait` reshuffles the race.
 - The playtest autopilot never brakes, so it gets stuck on mountain courses and is then put back on the line. The verdict comes from the game's three own riders.
 - **Riders finishing does not prove a track is fine.** On a new Lost Peak road everyone finished, yet crashed riders were sent across the map. Watch positions for jumps, and expect other GAM tables that hold indices.
+- **Pass discs to the compiler as `Uint8Array`, never as a Node `Buffer`.** `Buffer.slice` returns a view rather than a copy, so `sector()` wipes the sector address it means to restore, and the game hangs at the start of the loading screen. It looked like an archive layout fault for an hour.
 - Blender's Decimate stops dead at edges shared by more than two faces. `model.py` splits those first.
 - Blender returns 180 degrees as either sign. Compare headings modulo 4096, or untouched courses change.
 - The compiler began as the engine of a web editor, so some functions serve features Blender does not expose, such as `bends`, `features` and `sections`.

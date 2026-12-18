@@ -253,7 +253,7 @@ function compile(P,bin){
  if(moved(i)){
  if(!P.newTrack){let a=C.surface(x,z);check(a!==-26000&&a<=-18000,'A shifted AI lane leaves mapped terrain. Reduce the route edit.')}
  ;[x,G.sample(x,z)-48,z].forEach((a,j)=>game.setInt16(k+j*2,Math.round(a),true))}
- if(moved(i)||moved((i+1)%n))game.setInt16(k+6,(Math.round(Math.atan2(u-x,w-z)*4096/(2*Math.PI))<<4)|(game.getUint16(k+6,true)&15),true)
+ if(moved(i)||moved((i+1)%n))game.setInt16(k+6,(Math.round(Math.atan2(u-x,w-z)*4096/(2*Math.PI))<<4)|(P.newTrack?laneFlags[lane]:game.getUint16(k+6,true)&15),true)
  }}
  if(P.newTrack){
  // Align the first Snocross slot with the studio’s southbound start.

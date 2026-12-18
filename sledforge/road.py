@@ -11,7 +11,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.geometry import interpolate_bezier
 from bpy.props import EnumProperty, FloatProperty, BoolProperty, PointerProperty
-from . import tools, remodel
+from . import tools, remodel, lanes
 
 STEP=.25
 KINDS=dict(jump='Jump',table='Tabletop',rollers='Rollers',split='Split around ice',pinch='Squeeze',cave='Cave',arch='Ice arch',banks='Banks',start='Start line')
@@ -745,7 +745,8 @@ def carry(root,line,shape,before,data):
             pts.append(Vector(level(q,d,.5)))
         o=items['lane%d'%j];k=bpy.data.meshes.new(o.name);c=sum(pts,Vector())/n
         k.from_pydata([p-c for p in pts],[(i,(i+1)%n) for i in range(n)],[]);k.attributes.new('route_order','INT','POINT').data.foreach_set('value',list(range(n)))
-        o.data=k;o.matrix_world=Matrix.Translation(c)
+        was,place=o.data,o.matrix_world.copy()
+        o.data=k;o.matrix_world=Matrix.Translation(c);lanes.carry(was,place,o,first)
     for j in range(5):
         o=items.get('start%d'%j)
         if o:

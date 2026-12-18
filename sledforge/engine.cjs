@@ -54,6 +54,9 @@ function pack(d){
  let b=new Uint8Array(out),r=unpack(b);check(r.length===N&&r.every((x,i)=>x===d[i]),'Compression failed');return b
 }
 const slots=Array.from({length:14},(_,i)=>i+1)
+// Low bits of each AI lane point, by lane: 2 lets a rider step to the next higher lane, 1 to the next
+// lower one. Stock courses mostly use these, see ENGINE-NOTES "How AI riders pick a lane".
+const laneFlags=[2,3,3,1]
 const presets={1:[[-6400,-4352,1088,224],[-7296,-2816,960,160],[-7552,-2048,832,-80]],9:[[-1152,-5632,1024,232],[-1152,-2560,896,184],[-1280,-1024,896,240]]}
 const sha='59f89f75943f2eb2fff16748444c71a856d57f29c045502f4b460eb172ab6881'
 function sector(d){
@@ -859,7 +862,7 @@ function compile(P,bin){
  if(moved(i)){
  if(!P.newTrack){let a=C.surface(x,z);check(a!==-26000&&a<=-18000,'A shifted AI lane leaves mapped terrain. Reduce the route edit.')}
  ;[x,G.sample(x,z)-48,z].forEach((a,j)=>game.setInt16(k+j*2,Math.round(a),true))}
- if(moved(i)||moved((i+1)%n))game.setInt16(k+6,(Math.round(Math.atan2(u-x,w-z)*4096/(2*Math.PI))<<4)|(game.getUint16(k+6,true)&15),true)
+ if(moved(i)||moved((i+1)%n))game.setInt16(k+6,(Math.round(Math.atan2(u-x,w-z)*4096/(2*Math.PI))<<4)|(P.newTrack?laneFlags[lane]:game.getUint16(k+6,true)&15),true)
  }}
  if(P.newTrack){
  // Align the first Snocross slot with the studio’s southbound start.
@@ -1635,7 +1638,8 @@ function dropRecovery(gam){
  gam.fill(0,0x2990,0x2990+16*n)
  view(gam).setInt32(36,0,true)
 }
-function rebuildLanes(gam,lanes){
+// rules: flags per lane point from Blender, or null for a lane without them.
+function rebuildLanes(gam,lanes,rules){
  const g=view(gam),n=lanes[0].length
  const boxes=recoveryBoxes(gam).map(b=>({...b,home:seq(3,j=>g.getInt16(0x590+512*b.lane+8*b.point+2*j,true))}))
  check(lanes.length===4&&lanes.every(l=>l.length===n),'Give all four AI lanes the same number of points')
@@ -1645,7 +1649,7 @@ function rebuildLanes(gam,lanes){
    const k=0x590+512*l+8*i,q=lane[(i+1)%n]
    check(p[0]!==q[0]||p[2]!==q[2],'Overlapping AI waypoints')
    p.forEach((a,j)=>g.setInt16(k+2*j,a,true))
-   g.setInt16(k+6,(Math.round(Math.atan2(q[0]-p[0],q[2]-p[2])*2048/Math.PI)<<4)|2,true)
+   g.setInt16(k+6,(Math.round(Math.atan2(q[0]-p[0],q[2]-p[2])*2048/Math.PI)<<4)|(rules?.[l]?.[i]??laneFlags[l]),true)
  }))
  // Points have new numbers, so find the one that is now where riders used to be put back.
  for(const {k,lane,home} of boxes){
@@ -1665,7 +1669,10 @@ function rebuild(bin,id,m,coarse=1){
    ;[raw.box,raw.nbox]=rebuildCells(m,[raw.psx,raw.npsx],nor)
    raw.clx=clx
    if(m.road)dropRecovery(raw.gam)
-   if(m.lanes)rebuildLanes(raw.gam,m.lanes)
+   if(m.lanes){
+     check(!m.laneFlags||m.laneFlags.every((f,l)=>f===null||f.length===m.lanes[l].length&&f.every(x=>Number.isInteger(x)&&x>=0&&x<16)),'Lane rules do not match the lane points')
+     rebuildLanes(raw.gam,m.lanes,m.laneFlags)
+   }
    const fresh=readCourse(bin,id)
    try{flowArchive(fresh,{id},raw,null)}
    catch(e){
@@ -1906,7 +1913,7 @@ function scene(c){
  }
  for(let i=0;i<u(0);i++){
    const k=0x590+i*512
-   add('lane'+i,'AI lane '+(i+1),pts(k,u(4)),{k,loop:true})
+   add('lane'+i,'AI lane '+(i+1),pts(k,u(4)),{k,loop:true,flags:seq(u(4),j=>g.getUint16(k+8*j+6,true)&15)})
  }
  for(let i=0;i<u(8);i++){
    const k=0x1590+116*i
@@ -2025,7 +2032,11 @@ function runJob(coarse){
    check(e&&e.points.length===item.points.length,'Restore original point count for '+item.label)
    // Blender may return 180 degrees as -2048 instead of 2048. Keep the disc value for equal headings.
    if(item.yaw!==undefined&&(e.yaw-item.yaw)%4096===0)e.yaw=item.yaw
-   if(same(e.points,item.points)&&e.yaw===item.yaw&&e.flag===item.flag)continue
+   if(e.flags!==undefined){
+     check(item.flags&&e.flags.length===item.points.length&&e.flags.every(f=>Number.isInteger(f)&&f>=0&&f<16),'Lane rules do not match the points of '+item.label)
+     if(same(e.flags,item.flags))delete e.flags
+   }
+   if(same(e.points,item.points)&&e.yaw===item.yaw&&e.flag===item.flag&&e.flags===undefined)continue
    changes.push(item)
    if(item.key==='Snowfield'){
      e.points.forEach(([x,y,z],i)=>{
@@ -2060,18 +2071,20 @@ function runJob(coarse){
  }
  p.patch=raw=>{
    const g=view(raw.gam)
-   for(const {key,k,loop,faces} of changes){
+   for(const {key,k,loop,faces,points:was} of changes){
      if(faces)continue
-     const {points,yaw,flag}=request.edits[key]
+     const {points,yaw,flag,flags}=request.edits[key]
      if(flag!==undefined)g.setUint8(k+18,flag)
      if(yaw!==undefined)g.setInt16(k+6,yaw,true)
      points.forEach((pt,i)=>{
        const off=k+i*(flag===undefined?8:6)
        put(g,off,pt)
        if(loop){
-         const [x,,z]=points[(i+1)%points.length]
+         const j=(i+1)%points.length,[x,,z]=points[j],low=flags?flags[i]:g.getUint16(off+6,true)&15
          check(x!==pt[0]||z!==pt[2],'Overlapping AI waypoints')
-         g.setInt16(off+6,(Math.round(Math.atan2(x-pt[0],z-pt[2])*2048/Math.PI)<<4)|(g.getUint16(off+6,true)&15),true)
+         // Where neither end moved, only the rules changed: keep the heading from the disc.
+         const heading=same(pt,was[i])&&same(points[j],was[j])?g.getUint16(off+6,true)>>4:Math.round(Math.atan2(x-pt[0],z-pt[2])*2048/Math.PI)
+         g.setInt16(off+6,(heading<<4)|low,true)
        }
      })
    }

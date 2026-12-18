@@ -6,6 +6,7 @@ Short recipes with pictures. Each one starts with your original **Track 01 BIN**
 - [Build a new road](#build-a-new-road)
 - [Paint ice, grass and other textures](#paint-ice-grass-and-other-textures)
 - [Add your own model](#add-your-own-model)
+- [Steer the CPU riders](#steer-the-cpu-riders)
 - [Design a track with an AI agent](#design-a-track-with-an-ai-agent)
 - [Test and share your track](#test-and-share-your-track)
 
@@ -53,6 +54,40 @@ Racers, lanes, signs and the finish follow the new road. The road builder is opt
 In the game:
 
 ![Racing past the oil rig](game-models.jpg)
+
+## Steer the CPU riders
+
+![Lane points colored by their rule: green where riders may change lane, red where they keep to it, blue at catch-up points](blender-lanes.jpg)
+
+The three CPU riders have no map of the course. They follow four lines, the AI lanes, and nothing else. Move the lanes and you move the riders. Set rules on the lane points and you decide where they may change lanes.
+
+**Move a lane**
+
+1. In the **Outliner**, open the **AI** collection. It holds **AI lane 1** to **AI lane 4**.
+2. Click a lane, press **Tab**, click a point and press **G** to move it. Press **Tab** when done.
+3. Press **Fit everything to snow**, then **Check track**. It warns when a lane crosses a gap or runs into a solid model.
+
+**Set where riders may change lane**
+
+1. Click a lane and press **Tab**. To work on several lanes at once, select them all before pressing **Tab**.
+2. Click lane points. Hold **Shift** to add more, or press **A** to select them all.
+3. Under **CPU riders**, press one of the three buttons:
+   - **Riders may change lane** (green): the usual rule. A rider may move to another lane here.
+   - **Keep riders in their lane** (red): for narrow places, bridges, tunnels and where lanes cross. Set it on the same points of all four lanes, so nobody moves into the narrow part either.
+   - **Catch-up point** (blue): a rider well behind you moves onto this lane here and stays on it until it has caught up. Put it on a shortcut or a faster line, on the points where that line starts. This one has not been tried in a race yet.
+4. Press **Tab** when done. Leave **Show lane rules** on to see the colors. A grey point is one you added, and it follows the rule of the point before it.
+
+What the riders do with the lanes:
+
+- Each CPU rider starts on its own lane: **AI lane 2**, **3** and **4**. **AI lane 1** belongs to your sled's start place, and CPU riders move onto it later.
+- Riders like lower lanes. Now and then a rider moves one lane down, towards **AI lane 1**, unless another rider is close on that lane. So **AI lane 1** is the line most riders end up on. Make it your best racing line.
+- A rider changes lane one step at a time, and only where every lane it passes allows it. A red point on **AI lane 2** stops a rider on lane 3 from reaching lane 1 there.
+- Riders only see the lane, not the snow. A lane through a tree, a rock or a model of your own means riders hit it.
+- After a crash, a rider is put back on the nearest lane point, whatever its rule. Where two lanes come closer than 5 Blender units, riders may jump from one to the other. Keep lanes apart, or let them meet only where that is fine.
+- For a tighter line through a bend, select two neighbouring points and use **Subdivide**. All four lanes must keep the same number of points, from 4 to 61, and each stays one closed loop.
+- **Build road** and **Build track from loop** move the lanes for you. A new road starts with green everywhere. Rules you set afterwards stay when you build again, but lane positions do not, so move lanes after the last **Build road**.
+
+The mountain courses come with red stretches and a few catch-up points of their own. Leave them unless you change the route there: on Pine Valley, making everything green sent riders crowding onto **AI lane 1**, and two of them lost a lot of time. Making everything red kept each rider in its own lane nearly all lap. [ENGINE-NOTES](../ENGINE-NOTES.md#how-ai-riders-follow-and-pick-a-lane-traced-2026-12-17) has the details.
 
 ## Design a track with an AI agent
 

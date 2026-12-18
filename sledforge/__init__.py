@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,6,1),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
-from . import tools,remodel,road,model
+           "blender":(4,3,0),"version":(0,6,2),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+from . import tools,remodel,road,model,lanes
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
 from mathutils import Vector
@@ -33,6 +33,7 @@ class Settings(bpy.types.PropertyGroup):
     kind:EnumProperty(name='Place',items=options(palette))
     style:EnumProperty(name='Banks',items=options(dict(glacier='Glacier',forest='Pine forest',rally='Snow rally',canyon='Canyon',plain='Plain')))
     width:IntProperty(name='Trail width',min=850,max=2100,default=1340)
+    lane_rules:BoolProperty(name='Show lane rules',description='Color the AI lane points by what CPU riders may do there',default=True)
     swap:BoolProperty(name='Replace signs if full',description='When a course has no room for more objects, use the places of its own signs',default=False)
     bit:EnumProperty(name='Road piece',items=options(road.PIECES))
     root:bpy.props.PointerProperty(type=bpy.types.Collection,poll=lambda self,v:is_track(v),update=switched)
@@ -127,6 +128,7 @@ def build(group,item,images,mats):
         else:
             attr=mesh.attributes.new('route_order','INT','POINT')
             for i,x in enumerate(attr.data):x.value=i
+            if 'flags' in item:lanes.tag(mesh,item['flags'])
     o=bpy.data.objects.new(item['label'],mesh)
     group.objects.link(o)
     o.location=origin
@@ -152,7 +154,11 @@ def read(o):
     if o.modifiers or (o.data and o.data.shape_keys):raise ValueError('Remove modifiers and shape keys on '+o.name)
     if o.type=='MESH':
         if o.get('sf_topology') and topology(o.data)!=o['sf_topology']:raise ValueError('Restore topology on '+o.name)
-        return dict(points=[game(o.matrix_world@v.co) for v in o.data.vertices])
+        out=dict(points=[game(o.matrix_world@v.co) for v in o.data.vertices])
+        if lanes.is_lane(o):
+            flags=lanes.in_order(o,range(len(o.data.vertices)))
+            if flags is not None:out['flags']=flags
+        return out
     if 'sf_flag' in o:
         if any(abs(a)>.0001 for a in o.matrix_world.to_euler()):raise ValueError('Keep triggers axis aligned')
         a,b=[game(o.matrix_world@Vector((t,t,t))) for t in (-1,1)]
@@ -527,6 +533,7 @@ class Panel(bpy.types.Panel):
             return
         for group in s.root.children:box.prop(group,'hide_viewport',text=group.name,toggle=True,invert_checkbox=True)
         if c.object and 'sf_flag' in c.object and c.object.get('sf_key')!='pit':box.prop(c.object,'["sf_flag"]',text='Trigger flags')
+        lanes.panel(self.layout,s,c)
         road.panel(self.layout,s,c)
         model.panel(self.layout,s,c)
         tools.controls(self.layout,s,c)
@@ -550,14 +557,16 @@ class Panel(bpy.types.Panel):
         chooser(box)
         button('share','Save track patch')
 
-classes=(*road.classes,model.Model,tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,ApplyPatch,Show,Preferences,Panel)
+classes=(*road.classes,lanes.LaneRule,model.Model,tools.Tile,tools.SF_UL_tiles,tools.ImportImage,tools.Paint,Settings,Workshop,ApplyPatch,Show,Preferences,Panel)
 def register():
     for cls in classes:bpy.utils.register_class(cls)
     road.register()
+    lanes.register()
     bpy.types.Object.sf_model=bpy.props.PointerProperty(type=model.Model)
     bpy.types.Collection.sf_tiles=bpy.props.CollectionProperty(type=tools.Tile)
     bpy.types.Scene.sf=bpy.props.PointerProperty(type=Settings)
 def unregister():
+    lanes.unregister()
     road.unregister()
     del bpy.types.Object.sf_model
     del bpy.types.Collection.sf_tiles

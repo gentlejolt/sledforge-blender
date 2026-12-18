@@ -160,9 +160,8 @@ def merge(mesh):
 
 def pieces(root):return any(o.get('sf_key')=='piece' for o in root.all_objects)
 
-def lane(o):
-    """Points of a lane in riding order, starting at its first point."""
-    from . import game
+def order(o):
+    """Vertex numbers of a lane in riding order, starting at its first point."""
     links=[[] for _ in o.data.vertices]
     for e in o.data.edges:
         a,b=e.vertices
@@ -179,8 +178,12 @@ def lane(o):
     paths=[walk(step) for step in links[0]]
     if len(paths[0])!=len(links):raise ValueError(o.name+' must stay one closed loop')
     # Points cut into the first edge lie between points 0 and 1.
-    order=min(paths,key=lambda p:p.index(1))
-    return [game(o.matrix_world@o.data.vertices[i].co) for i in order]
+    return min(paths,key=lambda p:p.index(1))
+
+def lane(o):
+    """Points of a lane in riding order, starting at its first point."""
+    from . import game
+    return [game(o.matrix_world@o.data.vertices[i].co) for i in order(o)]
 
 def request(root,items):
     """The engine's description of a remodelled course, or None when points only moved."""
@@ -191,7 +194,10 @@ def request(root,items):
     if not changed(field) and not recut and not pieces(root):return None,None
     mesh,tops,faces=whole(root)
     mesh['road']='sf_line' in root      # the route is new, so nothing tied to the old one applies
-    if recut:mesh['lanes']=[lane(o) for o in lanes]
+    if recut:
+        mesh['lanes']=[lane(o) for o in lanes]
+        from . import lanes as rules
+        mesh['laneFlags']=[rules.in_order(o,order(o)) for o in lanes]
     stand=solid(root,mesh);mesh['solid']=[game(p) for q in stand.values() for p in q];mesh['blocked']=blocked(stand,lanes)
     return mesh,(tops,faces)
 

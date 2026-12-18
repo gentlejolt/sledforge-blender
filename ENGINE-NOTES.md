@@ -70,7 +70,137 @@ Steering and RPM use the surface from 0x37b68 **before** the force calculation. 
 
 The equipment loop at 0x219d0 uses 14 category offsets at 0xa2f00 and 30 upgrades with eight rows of seven signed values each. It caps the sums at 107 before adding the posture modifiers. Some upgrades work outside those tables, including starter behavior at 0x2f114 and power reverse at 0x382cc.
 
+## Sled stats (tested 2026-12-17)
+
+Every course archive, LOAD00 included, carries the same `ratings.txt`, `upgrades.txt` and `terrain.txt`, stored packed. `ratings.txt` gives each of the eight riders seven numbers: handling, stability, acceleration, top speed, grip, braking, tricks. The program has no binary copy of them.
+
+- **The copy in LOAD00.BIG is the one that counts.** The front end loads LOAD00 at power-on and again after quitting a race. It parses `ratings.txt` into 16-bit values at RAM 0xa2c1c, 14 bytes a rider in file order. The character select bars come from this table.
+- After track select, each sled's own stats are built from that table at 0xd4450 and on, one 7-value row for each of the 8 snow types. Only then does the course archive load, and its `ratings.txt` overwrites 0xa2c1c too late to matter. Quitting reloads LOAD00 before the next race, so the course copy never takes effect. Restart in the pause menu keeps the sled stats it had.
+- Checked on Pine Valley with top speed 99 for every rider. Edited in the course archive only: the sled stayed at 12, also in a second race. Edited in LOAD00 only: the sled got 99 in the first race after power-on and after quit and reselect, and Ryan's top-speed bar on character select was long. Second races (quit, then reselect) with `--wait` 2 and 4 took 47.4–49.1 s against 51.3–55.9 s on the original, with top speeds of 18–21 instead of 17–19. Everyone finished.
+- With the playtest's fixed saved state, a run usually repeats to the tenth of a second: the original disc, a rebuilt unchanged archive and both ignored edits all gave 43.5, 45.3, 45.6, 46.3. An untouched copy under another file name once gave 54 to 58 seconds, so compare several runs, not one.
+- Writing the table at 0xa2c1c on the track select screen has the same effect as editing LOAD00 (Pine Valley, three runs each with `--wait` 0, 2 and 4). Top speed 0 cut the AI riders' 90th-percentile speed from 17–19 to 15–16 Blender units a second. The lap took about 13 seconds longer in one run and about the same in the others, because traffic decides much of a lap. Top speed 99 raised it to 22–23 and cut 7 to 9 seconds off the lap, and everyone still finished. Acceleration 0 gave a race identical to stock, so that column did nothing measurable here.
+- Measured by writing the table at 0xa2c1c on track select, Pine Valley, `--wait` 0, with the distance each sled covers in its first 3 and 6 seconds. Braking and tricks changed nothing in a race. Acceleration 0 to 40 gave byte-identical races, 50 to 60 changed little, and 80 or more gave about 3% more distance. Top speed mattered up to about 65 and not above. Grip 0 made riders much slower.
+- **107 is a hard cap.** The equipment loop at 0x219d0 adds owned upgrades (signed level bytes at 0xd4e18, one per shop category, -1 for none; upgrade rows at 0xd9c18, 112 bytes each) to the rider row and stores any sum of 108 or more as 107 (0x21d90). Larger values in `ratings.txt` race exactly like 107. The top item of every category adds +100 or more to every stat but tricks, so any fully upgraded sled sits at 107.
+- The physics reads a stat through 0x37dfc(sled, entry). It looks up entry in a table of 40 words at 0xa3550, adds the snow and posture modifier from 0xd8608, and clamps. Top speed is clamped to −50..100 and gives 0.5 to 1.5 times the table value. Acceleration and grip are clamped to 0..100 and blended 70/30. That blend is scaled ×0.40 on a 400 and ×0.45 on a 600, divided by 5 on an 800, and forced to 100 when the flag below is set. The clamp at 100 explains why top speed stops mattering near 65 to 90.
+- The class is a word at 0xd4310 holding 400, 600 or 800, one for the whole race. 0x33270 sets it from the player's engine item at 0xd4dd0 (26 gives 600, 27 gives 800). 0x3442c reads table entries 26, 27 and 28 (113, 123, 135) for the three classes, with siblings at 16–18 and 20–22. Sound banks `Eng_400/600/800.bnk` follow the same word.
+- Forcing the class word each tick: distance in 6 s was 83–93 for 400, 90–99 for 600 and 96–107 for 800, and cruising speed went from 17–21 to 20–23 units a second. **1000 is not a class**: the code falls through to mismatched cases and the sleds were slower than a 400 (81–88, 15–17).
+- Raising entry 28 from 135 to 170 or 200 on an 800 gave about 4% more distance and 1–2 units a second at the top. Raising entry 26 (400) from 113 to 226 gave 8–12%. On Pine Valley, corners and the riders' driving cap speed near 20–25 units a second whatever the numbers. A long straight course would show more.
+- A byte per sled at 0xbfbc8 forces the class to 800 (0x332c8), the blend to 100 and top speed to 110, past what any stats reach. In game mode 6 (gp+0x30E) the AI sleds get it at random (0x199d4). This may be the Storm sled, but that is unconfirmed. Setting it on the player of an 800 with all stats at 107 changed little on Pine Valley.
+- **Ludicrous speed (tested 2026-12-17, by writing RAM, not yet on a disc).** Each tread contact point keeps a 16-bit track speed at sled +0x1B0, +0x1F4 and +0x238 (contact points are 0x44 bytes apart from +0x10C, two skis then three treads). 0x34440 adds throttle × (entry 28 × 16 + rpm × entry 18) on an 800 (27/17 on a 600, 26/16 on a 400). Drag removes speed × 3|s| / (120 s4) each frame. Track speed settles at a ceiling set by that entry: 4223 on a 400, 5045 on an 800, and the Storm flag stays at 5045. Doubling entry 28 doubles it (10091, 20182 at ×4). **Overflow: it is signed 16-bit, so stay below about 6× (32767).** At ×8 it reached 31590 and turned erratic.
+- Track speed alone does not move the sled faster. Ground speed stayed near 20 units a second with entry 28 at ×4. Quadrupling every other entry in turn with that engine found the second limit: **entry 31** (125, the 800 member of the class trio 107/115/125 at entries 29–31). Entry 28 ×4 with entry 31 ×4 gave a whole field cruising at 38–46 units a second (90th percentile) against 20–22 with the Storm flag, peaks 48–62, speedometer pinned at 103 mph. All riders finished Pine Valley, but laps took 57–85 s against 44–46, with many wipeouts, sleds launched off crests and the camera sometimes under the ground. Entry 31 above ×2 adds nothing in a straight line. Adding the Storm flag on top stopped one AI rider.
+- Body velocity is at sled +0x18/+0x1C/+0x20, added to the 64-times-finer position at +0xE4 each frame. Nothing clamps it: tripling it by hand gave 44 units a second and 103 mph until the sled hit the trees, and it kept its speed through the air.
+- To ship this, the six numbers at RAM 0xa35b8–0xa35cc (entries 26–31, program offset RAM − 0x10000 + 0x800) would be patched in SLUS_009.55. SledForge has never written to the program file and patches cannot carry it.
+- **Patched on a disc (2026-12-17):** entries 26–31 ×4 in SLUS_009.55 (one sector, 364, program at LBA 69) booted and raced from power-on, 400cc quick race on Pine Valley. Cruising speed 33–41 units a second against 17–20, peaks over 100 mph, all four riders finished in 56–121 s against 46–51, each held up 13–21 s by crashes. The playtest saved state already holds the original program in RAM, so test program patches by booting from power-on.
+- **One class up (2026-12-17):** entries 26–31 set to 123 135 148 / 115 125 136, so a 400 gets the stock 600 values, a 600 the 800 values, and an 800 a projected 1000 (148 and 136 continue the ratios 135/123 and 125/115). In a straight line a shifted 400 matched a stock 600 (tread ceiling 4597, 81.0 against 81.2 units in seconds 1–5) and a shifted 600 matched a stock 800, so the other class differences (rpm entries, blend scaling) barely matter. The 800 reaches a tread ceiling of 5531. On a disc, from power-on, 400cc quick race on Pine Valley: laps 42.4–44.3 s against 46.4–51.0, cruising 18.4–20.1 against 17.2–19.9, no crashes or hold-ups.
+- Tools: `rabbitizer` (pip) disassembles the R3000 correctly. A hand-written decoder garbled `lwl`/`swr`.
+
 Hard Pack route zero has water under checkpoints 23 through 26 (zero-based). A path can be fast enough to race across and still make a bad restart point. Flag checkpoints on water in editor validation and test from rest with a stock 400. Storm JS searches backward for a dry approach. That search is a port heuristic.
+
+## How AI riders follow and pick a lane (traced 2026-12-17)
+
+Every CPU rider steers toward a moving target on one of the course's four AI lanes. The lane stays the same until the rider decides to change it, or until a bump or crash puts it nearer another lane. The lane points are the whole route knowledge: the riders have no other map of the course.
+
+### Lane data
+
+GAM lanes: u32 lane count at +0 (always 4), u32 point count at +4, points at 0x590 + 512 × lane + 8 × point (at most 64 points; SledForge allows 61). Each point is int16 X, Y, Z, then a u16 whose top 12 bits are the heading toward the next point (`<<4`) and whose low 4 bits are flags. The last point joins the first. In a race the game reaches the GAM through the pointer at 0x800c15ec (Pine Valley: 0x801246e0).
+
+### Code and state
+
+The AI routine is 0x6f11c, called once per update with the sled record (records at 0xd8758, stride 0x530). It keeps its state at sled+0x328:
+
+| State | Sled | Meaning |
+|---|---|---|
+| +0x0, +0xc | 0x328, 0x334 | target point, and the step along the segment toward it in 1/16ths |
+| +0x4 | 0x32c | target lane, the lane being steered along |
+| +0x8 | 0x330 | laps |
+| +0x10 | 0x338 | point behind the target |
+| +0x14 | 0x33c | previous target lane |
+| +0x20 | 0x348 | last point the sled passed |
+
+Each rider also points at a 16-byte personality record at 0xa4fd8 + 16 × rider (pointer at sled+0x300), in the order of `ratings.txt`:
+
+| Rider | Aggression | Second | Move down /10 | Fourth |
+|---|---|---|---|---|
+| Ryan | 7 | 7 | 7 | 8 |
+| Jackal | 8 | 7 | 8 | 6 |
+| Tracey | 5 | 4 | 10 | 3 |
+| Gio | 10 | 9 | 8 | 4 |
+| Duke | 10 | 7 | 7 | 5 |
+| Jamacian | 6 | 8 | 7 | 7 |
+| Jay | 4 | 10 | 5 | 10 |
+| Sergei | 9 | 4 | 10 | 5 |
+
+A ninth record reads 3 3 0 0. Rolls are `rand() % 10 < value` (rand at 0x84630), so 10 always fires and 0 never does. The second value has a roll at 0x6f650 that no path reaches: the only way there has already set the flag that skips it. The fourth value is not read by lane choice.
+
+### Following the lane
+
+1. **Progress.** 0x6ef70 compares the sled position (+0x28, +0x30) with the segment from the last passed point to the next one (0x6eec0 tells which side of the point the sled is). It moves +0x20 forward, wraps at the point count, and counts laps.
+2. **Target.** 0x7035c moves the target 2/16 of a segment ahead of the last one. On lanes 0, 1, 2 and 3, in that order, it takes the first lane whose point there is within 500 units of the sled (distance 0x37a88). If none is, it steps back 1/16 at a time, up to 5 times. If still none, 0x70f94 searches every point of every lane. This search ignores flags and prefers the lowest lane number. It is what puts a rider back on a lane after a bump or crash, and it can switch lanes by itself where lanes come closer than 500 units.
+3. **Heading.** Near 0x70260 the heading stored in the lane point is compared with the sled heading (+0x12). The result feeds a 0–5 counter at sled+0x320, which seems to control steering effort. This part is not traced further.
+4. **Start.** At the start each rider targets the lane with its own sled number (0x6ecc8).
+
+### Flags
+
+Read as `& 7` at the target point and at the point behind it, for all four lanes:
+
+- **2**: here a rider may step to the next higher lane. **1**: to the next lower lane. **3**: both. **0**: no deliberate change. 0x6fe98 moves one lane at a time toward the lane it wants and refuses the whole change when one step is not allowed.
+- **4**: a special line, probably a faster one. A rider more than 1000 progress units behind the reference sled (sled+0x350, the player in single player) scores that lane 6, takes it at once and keeps it. A rider less than 400 behind, or ahead, scores it 4, never picks it and leaves it when on it.
+- **8**: never set on a stock disc. 0x3f6c8 sets it at run time on points listed in 6-byte (key, point, lane) records when the key matches a race-state value. Purpose unknown.
+
+Stock flag values, counted on all 14 courses:
+
+| Courses | Lane 0 | Lane 1 | Lane 2 | Lane 3 |
+|---|---|---|---|---|
+| 1–8, mountain | 0 and 2, two to four 4s | mostly 2 and 3, some 0, 1, 4 | mostly 3, some 1, 2, 0 | mostly 1, some 0, a few 4 |
+| 9–14, Snocross | 2 | 3 (some 1) | 3 (some 2) | 1 |
+
+So the arenas allow a change at every point, and the mountain courses block changes with 0 where a lane is narrow or crosses another, and add a special line on lanes 0 and 3.
+
+### Deciding a change (0x6f3d8–0x6f908)
+
+1. Every lane starts at score 5, free. Flag 4 gives 4 or 6 as above.
+2. A lane another rider is targeting gets that rider's number. If that rider is more than 1000 units away (tuning entry 25 of the table at 0xa3550), the lane counts as free again. If not, a roll against this rider's aggression decides whether to contest it.
+3. The move-down roll (third value) runs at each decision. When it fires and the rider is not on lane 0, it heads for the first free lane counting from lane 0, which can be its own. Its own lane having flag 4 when it should leave also forces a change. A lane scored 6 wins over everything.
+4. A random pick among free lanes (`rand() % count`) exists but is only used when neither of those set the reason, which the code above never leaves. 0x6fe98 then checks the flags on the way, so a move from lane 2 to lane 0 needs flag 1 on lane 2 and on lane 1.
+5. How often a decision runs is gated by 0x6fa04 and a countdown at sled+0x29c. Not traced further.
+
+### Checked in the game
+
+Pine Valley, one lap, logging sled+0x32c of the three CPU riders every tick:
+
+| Setup | Target changes | What happened |
+|---|---|---|
+| Stock | 6, 6, 13 | |
+| Every rider's chances at 0 | 1–2 each | each rider spent 84–97% of the lap in its own lane |
+| Every rider's chances at 10 | 3–6 | riders crowded into the low lanes, as the move-down roll predicts |
+| All flags cleared | 3–4 | only the 500-unit search changed lanes, once straight from lane 2 to lane 0 |
+
+### What SledForge writes
+
+Since 0.6.2 every lane point keeps its flags in Blender, in two integer point attributes: `SF Lane Flag` and `SF Lane Check` = 1000 × flag² + 7 (`sledforge/lanes.py`). Blender averages integer attributes on points made by Subdivide (a 0 and a 4 become 2), so a point whose check does not match is treated as new and takes the flags of the point before it in riding order. Import fills both from the disc (`flags` on lane items in `bridge.cjs`). Export sends them with moved points (`edits[lane].flags`) or with reshaped lanes (`mesh.laneFlags`, used by `rebuildLanes`). Where neither end of a segment moved, the heading bits are kept from the disc, so changing only rules changes only the low bits. Files from before 0.6.2 have no attributes: the first rule set on such a lane reads the flags from the disc again, or starts free if the lane was reshaped.
+
+The **CPU riders** buttons write `free` = `laneFlags[lane]` (2, 3, 3, 1, in `base.cjs` and `lanes.FREE`), `keep` = 0, and `catch` = 4 | `laneFlags[lane]`. The game tests each bit on its own (`andi 4` at 0x6f494, 0x6f578, 0x6f634, and `andi 2`/`andi 1` in the step check at 0x6fe98), so a catch-up point can keep its step bits. The step check reads the flags of the lane the rider is on and of each lane passed, never of the lane it ends on. Build road gives a new road `free` everywhere, and on later builds gives each new point the flags of the nearest old point, so building an unchanged road changes nothing.
+
+Until 2026-12-17 new lanes got 2 on every lane. Riders only ever choose a lower lane, and 2 only allows a step up, so every deliberate change was refused and riders changed lane only through the 500-unit search.
+
+Raced on the `new forest 1` road of `playtest/suite.py` (Pine Valley slot), one lap at two start waits, target changes of the three CPU riders:
+
+| Flags | Changes | Most time in one lane |
+|---|---|---|
+| Old, all 2 (poked into RAM) | 1–2 | 61–98% |
+| New, 2 3 3 1 | 3–8 and 25 (wait 0), 3–16 and 39 (wait 20) | 38–72% |
+
+Everyone finished both ways, with similar times. The rider with 25–39 changes is on lane 3. Road lanes run closer together than stock ones, so the 500-unit search probably flips it between lanes. Not looked into further.
+
+Rules set with the buttons on stock Pine Valley, every point of all four lanes, one lap, target changes and share of the lap per lane for the three CPU riders (2026-12-17):
+
+| Rules | Wait 0 | Wait 20 | Lap times (s) |
+|---|---|---|---|
+| Stock | 6, 6, 13 changes, most in one lane 47–51% | 7–15, 46–57% | 43.5–46.3, 50.7–52.4 |
+| All keep | 1–2, 89–98% in their own lane | 2–4, 41–91% | 53.3–58.7, 53.6–55.2 |
+| All free | 5–33, 55–76% on lane 0 | 12–41, 48–73% on lane 0 | 44.9–76.2, 57.7–112.7 |
+
+So keep holds riders in their lane and free lets them crowd down to lane 0, as the code says. On a mountain course free everywhere costs some riders a lot of time: the stock zeros are there for a reason. Catch-up points have not been raced: they only act on riders more than 1000 progress units behind the player, and the playtest autopilot is usually last.
 
 ## GAM trigger boxes and the start line
 

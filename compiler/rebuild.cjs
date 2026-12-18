@@ -188,7 +188,8 @@ function dropRecovery(gam){
  gam.fill(0,0x2990,0x2990+16*n)
  view(gam).setInt32(36,0,true)
 }
-function rebuildLanes(gam,lanes){
+// rules: flags per lane point from Blender, or null for a lane without them.
+function rebuildLanes(gam,lanes,rules){
  const g=view(gam),n=lanes[0].length
  const boxes=recoveryBoxes(gam).map(b=>({...b,home:seq(3,j=>g.getInt16(0x590+512*b.lane+8*b.point+2*j,true))}))
  check(lanes.length===4&&lanes.every(l=>l.length===n),'Give all four AI lanes the same number of points')
@@ -198,7 +199,7 @@ function rebuildLanes(gam,lanes){
    const k=0x590+512*l+8*i,q=lane[(i+1)%n]
    check(p[0]!==q[0]||p[2]!==q[2],'Overlapping AI waypoints')
    p.forEach((a,j)=>g.setInt16(k+2*j,a,true))
-   g.setInt16(k+6,(Math.round(Math.atan2(q[0]-p[0],q[2]-p[2])*2048/Math.PI)<<4)|2,true)
+   g.setInt16(k+6,(Math.round(Math.atan2(q[0]-p[0],q[2]-p[2])*2048/Math.PI)<<4)|(rules?.[l]?.[i]??laneFlags[l]),true)
  }))
  // Points have new numbers, so find the one that is now where riders used to be put back.
  for(const {k,lane,home} of boxes){
@@ -218,7 +219,10 @@ function rebuild(bin,id,m,coarse=1){
    ;[raw.box,raw.nbox]=rebuildCells(m,[raw.psx,raw.npsx],nor)
    raw.clx=clx
    if(m.road)dropRecovery(raw.gam)
-   if(m.lanes)rebuildLanes(raw.gam,m.lanes)
+   if(m.lanes){
+     check(!m.laneFlags||m.laneFlags.every((f,l)=>f===null||f.length===m.lanes[l].length&&f.every(x=>Number.isInteger(x)&&x>=0&&x<16)),'Lane rules do not match the lane points')
+     rebuildLanes(raw.gam,m.lanes,m.laneFlags)
+   }
    const fresh=readCourse(bin,id)
    try{flowArchive(fresh,{id},raw,null)}
    catch(e){

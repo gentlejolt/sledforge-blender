@@ -54,6 +54,9 @@ function pack(d){
  let b=new Uint8Array(out),r=unpack(b);check(r.length===N&&r.every((x,i)=>x===d[i]),'Compression failed');return b
 }
 const slots=Array.from({length:14},(_,i)=>i+1)
+// Low bits of each AI lane point, by lane: 2 lets a rider step to the next higher lane, 1 to the next
+// lower one. Stock courses mostly use these, see ENGINE-NOTES "How AI riders pick a lane".
+const laneFlags=[2,3,3,1]
 const presets={1:[[-6400,-4352,1088,224],[-7296,-2816,960,160],[-7552,-2048,832,-80]],9:[[-1152,-5632,1024,232],[-1152,-2560,896,184],[-1280,-1024,896,240]]}
 const sha='59f89f75943f2eb2fff16748444c71a856d57f29c045502f4b460eb172ab6881'
 function sector(d){
