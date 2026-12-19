@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),round=x=>Math.round(x/8)*8
-const STEEP=800                // a gap in a loop track is not filled when its snow differs in height by more than this
+const STEEP=800                   // a gap in a loop track is not filled when its snow differs in height by more than this
+// Most ground map cells of 512 units across X and Z for a loop. Loops with textured banks loaded at
+// 56 × 56 and hung from 60 × 58 or 73 × 50 (2026-12-19). The cause is not known: not the ground map,
+// the cells, the memory total, the face count or the faces per picture alone. Plain banks loaded at
+// 73 × 63. Blender draws this as the blue frame (LOOP_AREA in sledforge/__init__.py).
+const AREA=[56,56]
 const start=[-4900,-2180],names=['Demo','Pine Valley','Kodiak Canyon','Hard Pack','Eagle Ridge','Glacial Grind',"Goat’s Bluff",'Perilous Pass','Lost Peak',...Array.from({length:6},(_,i)=>'Super Snocross '+(i+1))]
 const fresh=()=>({format:'SledForge.2',title:'Frostline',style:'glacier',bankSkin:'IA05',sections:[],id:9,newTrack:true,width:1340,nodes:[start,[-4880,2300],[-3360,5120],[-320,4800],[1560,1770],[4500,3050],[6530,1360],[5850,-2930],[2820,-4510],[340,-2210],[-2290,-4870],[-4660,-4660]],strokes:[]})
 // Where a loop track starts and which way it heads. Old loop tracks (no trim) keep the template's
@@ -54,15 +59,22 @@ function brush(P,x,z){
  return P.features?.length?designHeight(P,x,z,y,m):[round(clamp(y,-960,960)),m]
 }
 function terrain(P,open=false){
- let path=curve(P.nodes,open),verts=[],faces=[],W=id===12?37:55,H=gridRows,sx=26244/(W-1),sz=25116/(H-1),reach=[]
+ let path=curve(P.nodes,open),verts=[],faces=[],W=id===12?37:55,H=gridRows,sx=26244/(W-1),sz=25116/(H-1),reach=[],X0=-13122,Z0=-12558
  path.open=open
+ if(P.trim){
+ // Trimmed loops get a grid of the same spacing that just covers the route, its banks and the gap fill,
+ // so a loop can go anywhere the ground map can reach (loopArea).
+ const E=P.width/2+1190+1200+Math.max(sx,sz),xs=path.map(q=>q[0]),zs=path.map(q=>q[1])
+ X0=Math.floor(Math.min(...xs)-E);Z0=Math.floor(Math.min(...zs)-E)
+ W=Math.ceil((Math.max(...xs)+E-X0)/sx)+1;H=Math.ceil((Math.max(...zs)+E-Z0)/sz)+1
+ }
  // Heights of the loop points, in game units below the first point, follow the same curve as the route.
  const rise=P.heights&&curve(P.nodes.map((q,i)=>[P.heights[i],0]),open).map(q=>q[0])
  const below=index=>{let k=index*12,i=Math.floor(k),t=k-i,n=rise.length;return rise[i%n]+(rise[(i+1)%n]-rise[i%n])*t}
  const low=P.trim?7400:1160,S=startFrame(P,path)
  const styled=P.style&&P.style!=='plain',kit=styled||P.sections?.length||P.bankSkin,skins=new Map(),tiles=[]
  for(let i=0;i<W;i++)for(let j=0;j<H;j++){
- let x=-13122+Math.round(i*sx),z=-12558+Math.round(j*sz),part=kit||open||rise?pieceSample(P,path,x,z):null,r=part?.r??distance(x,z,path),t=clamp((r-P.width/2)/1190,0,1)
+ let x=X0+Math.round(i*sx),z=Z0+Math.round(j*sz),part=kit||open||rise?pieceSample(P,path,x,z):null,r=part?.r??distance(x,z,path),t=clamp((r-P.width/2)/1190,0,1)
  let [h,m,cut=0]=brush(P,x,z)
  tiles.push(part);reach.push(r)
  h+=part?.lift||0
@@ -73,7 +85,10 @@ function terrain(P,open=false){
  let relief=P.style==='canyon'?1.28:P.style==='rally'?.68:1
  let roll=105*Math.sin(x/1700+z/1450)+70*Math.cos(z/950-x/1400)
  let ridge=225+155*Math.sin(x/740+z/515)+120*Math.cos(z/830-x/480)+92*Math.sin(x/297)*Math.cos(z/330)
- y=round(y-fade*relief*(roll+t*t*ridge+part.bank)*(1-cut))
+ // On new loops the trail itself follows only the drawn heights; the rolling starts on the banks.
+ let bank=part.bank
+ if(P.trim){const w=t*t*(3-2*t);roll*=w;bank*=w}
+ y=round(y-fade*relief*(roll+t*t*ridge+bank)*(1-cut))
  }
  // Hills and valleys from the loop. Fade to a flat start grid.
  if(rise)y=round(y+S.drop+below(part.index)*clamp((Math.hypot(x-S.x,z-S.z)-1150)/1800,0,1))
@@ -84,7 +99,7 @@ function terrain(P,open=false){
  if(i&&j){let a=i*H+j;faces.push([a-H-1,a-H,a-1],[a-1,a-H,a])}
  }
  function sample(x,z){
- let a=clamp((x+13122)/sx,0,W-1.001),b=clamp((z+12558)/sz,0,H-1.001),i=Math.floor(a),j=Math.floor(b),k=i*H+j
+ let a=clamp((x-X0)/sx,0,W-1.001),b=clamp((z-Z0)/sz,0,H-1.001),i=Math.floor(a),j=Math.floor(b),k=i*H+j
  a-=i;b-=j
  let Y=n=>verts[n][1]
  return round(a+b<1?Y(k)*(1-a-b)+Y(k+H)*a+Y(k+1)*b:Y(k+H+1)*(a+b-1)+Y(k+1)*(1-a)+Y(k+H)*(1-b))
@@ -168,7 +183,7 @@ function terrain(P,open=false){
  faces=kept
  // The collision map ends with the snow, a little wider so the bank tops stay solid.
  solid=(x,z)=>{
- let a=clamp((x+13122)/sx,0,W-1.001),b=clamp((z+12558)/sz,0,H-1.001),i=Math.floor(a),j=Math.floor(b),k=i*H+j
+ let a=clamp((x-X0)/sx,0,W-1.001),b=clamp((z-Z0)/sz,0,H-1.001),i=Math.floor(a),j=Math.floor(b),k=i*H+j
  a-=i;b-=j
  return (a+b<1?d[k]*(1-a-b)+d[k+H]*a+d[k+1]*b:d[k+H+1]*(a+b-1)+d[k+1]*(1-a)+d[k+H]*(1-b))<=64
  }
@@ -244,13 +259,20 @@ function writeMesh(G){
  for(let f of faces)for(let a of f)if(used[a]<0){used[a]=0;order.push(a)}
  order.sort((a,b)=>a-b).forEach((a,i)=>used[a]=i)
  let V=order.length,F=faces.length
- let raw=new Uint8Array(8+12*V+28*F),v=view(raw),box=new Uint8Array(12+4*54*52),b=view(box)
+ // Old loops keep the template's cells. Trimmed ones get one cell per 512 units of their own snow.
+ let cells=[-13824,-3584,-13312,54,1,52]
+ if(G.grid){
+ const low=j=>Math.floor(Math.min(...order.map(i=>verts[i][j]))/512),high=j=>Math.floor(Math.max(...order.map(i=>verts[i][j]))/512)
+ cells=[low(0)*512,low(1)*512,low(2)*512,high(0)-low(0)+1,1,high(2)-low(2)+1]
+ }
+ const [bx,,bz,nx,,nz]=cells
+ let raw=new Uint8Array(8+12*V+28*F),v=view(raw),box=new Uint8Array(12+4*nx*nz),b=view(box)
  v.setUint32(0,V,true);v.setUint32(4,F,true)
- ;[-13824,-3584,-13312,54,1,52].forEach((x,i)=>b.setInt16(i*2,x,true))
- let groups=Array.from({length:54*52},()=>[])
+ cells.forEach((x,i)=>b.setInt16(i*2,x,true))
+ let groups=Array.from({length:nx*nz},()=>[])
  for(let f of faces){
  let [x,z]=[0,2].map(k=>f.reduce((a,i)=>a+verts[i][k],0)/3)
- groups[Math.floor((x+13824)/512)*52+Math.floor((z+13312)/512)].push(f)
+ groups[Math.floor((x-bx)/512)*nz+Math.floor((z-bz)/512)].push(f)
  }
  order.forEach((i,n)=>{
  let [x,y,z,m]=verts[i],k=8+12*n
@@ -290,11 +312,20 @@ function compile(P,bin){
  else if(G.lift)raw.clx=cornerCollision(C,raw.clx,G.lift,P)
  if(P.newTrack){
  check(P.nodes.length>=4,'Add at least four route points.')
- check(G.path.every(([x,z])=>Math.abs(x)<=12000&&Math.abs(z)<=11400),'Route leaves the snowfield. Move edge points inward.')
+ let w=53,h=51
+ C.x=-13568; C.z=-13056
+ if(P.trim){
+ // The ground map covers the snow, in 512-unit cells, up to the largest the game is known to take.
+ const used=[...new Set(G.faces.flat())].map(i=>G.verts[i]),fit=j=>{const lo=Math.min(...used.map(p=>p[j])),hi=Math.max(...used.map(p=>p[j])),o=Math.floor(lo/512)*512;return [o,Math.floor((hi-o)/512)+1,lo,hi]}
+ const [x,cw,x0,x1]=fit(0),[z,ch,z0,z1]=fit(2)
+ check(cw<=AREA[0]&&ch<=AREA[1],`The loop is too big: its snow is ${Math.round((x1-x0)/100)} by ${Math.round((z1-z0)/100)} Blender units. Keep the loop inside the blue frame.`)
+ check(Math.max(-x0,x1,-z0,z1)<32000,'The loop is too far from the middle. Keep it inside the blue frame.')
+ ;[C.x,C.z,w,h]=[x,z,cw,ch]
+ }else check(G.path.every(([x,z])=>Math.abs(x)<=12000&&Math.abs(z)<=11400),'Route leaves the snowfield. Move edge points inward.')
  Object.assign(raw,writeMesh(G))
- C.W=216; C.size=216*208; C.x=-13568; C.z=-13056
+ C.W=4*(w+1); C.size=C.W*4*(h+1)
  raw.clx=new Uint8Array(24+2*C.size)
- ;[53,51,C.x,C.z,C.size].forEach((v,i)=>view(raw.clx).setInt32(4*i,v,true))
+ ;[w,h,C.x,C.z,C.size].forEach((v,i)=>view(raw.clx).setInt32(4*i,v,true))
  raw.nbox=raw.box.slice()
  const trees=P.style==='forest'?woodedBanks(P,G,readCourse(bin,1)):null
  for(let [mesh,box] of [['psx','box'],['npsx','nbox']]){
@@ -322,7 +353,7 @@ function compile(P,bin){
  let k=20+i*2,a=grid.getInt16(k,true),x=C.x+(i%C.W-2)*128,z=C.z+(Math.floor(i/C.W)-2)*128
  let [h,m]=brush(P,x,z)
  if(P.newTrack){
- if(Math.abs(x)>13122||Math.abs(z)>12558||!G.solid(x,z)){grid.setInt16(k,-26000,true);continue}
+ if(!P.trim&&(Math.abs(x)>13122||Math.abs(z)>12558)||!G.solid(x,z)){grid.setInt16(k,-26000,true);continue}
  if(m<0)m=distance(x,z,G.path)<=P.width*.5?0:1
  grid.setInt16(k,(G.sample(x,z)-24000)|m,true)
  }else if(a!==-26000&&a>=-28000&&a<=-18000){

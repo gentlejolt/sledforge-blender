@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,6,3),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+           "blender":(4,3,0),"version":(0,6,4),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road,model,lanes
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
@@ -34,7 +34,7 @@ class Settings(bpy.types.PropertyGroup):
     scratch:EnumProperty(name='Start from',items=[('road','Road builder','Lay a new road through the chosen course with the road builder. Bend its line and drop jumps, caves and other pieces on it'),
                                                   ('loop','Loop builder','Draw a loop, with hills if you like, and build a new course along it: the trail, banks on both sides and sky beyond')])
     style:EnumProperty(name='Banks',items=options(dict(glacier='Glacier',forest='Pine forest',rally='Snow rally',canyon='Canyon',plain='Plain')))
-    width:IntProperty(name='Trail width',min=850,max=2100,default=1340)
+    width:IntProperty(name='Trail width',min=850,max=2100,default=1340,update=lambda self,ctx:width_changed(self,ctx))
     lane_rules:BoolProperty(name='Show lane rules',description='Color the AI lane points by what CPU riders may do there',default=True)
     swap:BoolProperty(name='Replace signs if full',description='When a course has no room for more objects, use the places of its own signs',default=False)
     bit:EnumProperty(name='Road piece',items=options(road.PIECES))
@@ -204,6 +204,28 @@ def start_marker(root,at):
     t=bpy.data.objects.new('START',k);root.objects.link(t);t.location=(0,16,1);t.show_in_front=True;t.hide_select=True
     follow=t.constraints.new('COPY_LOCATION');follow.target=a;follow.use_offset=True
     return a
+
+# The most ground a loop may cover, in 512-unit cells (AREA in compiler/model.cjs). The frame leaves room
+# for the snow a loop makes beyond its line: half the trail, the banks, and rounding.
+LOOP_AREA=(56,56)
+
+def area_frame(root,width):
+    """A blue frame around the room a loop may use for the given trail width. It cannot be selected."""
+    o=next((o for o in root.objects if o.get('sf_key')=='looparea'),None)
+    if not o:
+        mat=bpy.data.materials.get('SledForge area') or bpy.data.materials.new('SledForge area')
+        mat.diffuse_color=(.1,.45,1,1)
+        o=bpy.data.objects.new('Loop area',bpy.data.meshes.new('Loop area'));root.objects.link(o)
+        o.data.materials.append(mat);o['sf_key']='looparea';o.hide_select=True;o.show_in_front=True;o.location.z=3.12
+    margin=width/2+1190+300
+    X,Y=(((n-1)*512/2-margin)/100 for n in LOOP_AREA)
+    t=1.5
+    pts=[(x,y,0) for x,y in ((-X-t,-Y-t),(X+t,-Y-t),(X+t,Y+t),(-X-t,Y+t),(-X,-Y),(X,-Y),(X,Y),(-X,Y))]
+    o.data.clear_geometry();o.data.from_pydata(pts,[],[(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]);o.data.update()
+    return o
+
+def width_changed(self,ctx):
+    if self.root and self.root.get('sf_draft') and 'sf_request' not in self.root:area_frame(self.root,self.width)
 
 def start_arrow(root):return next((o for o in root.objects if o.get('sf_key')=='loopstart'),None)
 
@@ -432,6 +454,7 @@ class Workshop(bpy.types.Operator):
                 o=build(root,dict(key='layout',label='Loop • edit in top view',points=[[x,-312,z] for x,z in initial],loop=True),{}, {})
                 o.show_wire=True
                 start_marker(root,o.matrix_world@o.data.vertices[0].co)
+                area_frame(root,s.width)
                 activate(c,root,o)
             elif self.action=='turn':
                 a=start_arrow(s.root) if s.root else None
@@ -574,6 +597,7 @@ class Panel(bpy.types.Panel):
         box.label(text=s.root.name)
         if 'sf_request' not in s.root:
             box.label(text='Tab, then G moves points in top view.')
+            box.label(text='Keep the loop inside the blue frame.')
             box.label(text='G Z raises or lowers them for hills.')
             box.label(text='Move the Start arrow to any point.')
             if start_arrow(s.root):button('turn','Ride the other way')

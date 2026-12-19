@@ -57,9 +57,31 @@ with tempfile.TemporaryDirectory() as folder:
         o=next(o for o in s.root.all_objects if o.get('sf_key')=='start0');return o.matrix_world.translation,o.matrix_world.to_euler().z
     assert op(action='generate')=={'FINISHED'};at,one=rider()
     assert (at-seven).xy.length<6,(at,seven);assert (arrow.location-seven).length<.01
+    # A loop drawn flat gives a flat trail, whatever the banks do.
+    snow=sf.tools.terrain(s.root);M=snow.matrix_world
+    for i in (2,4,10,12):
+        p=loop.matrix_world@loop.data.vertices[i].co
+        near=[(M@v.co).z for v in snow.data.vertices if ((M@v.co)-p).xy.length<5]
+        assert near and max(abs(z-p.z) for z in near)<.09,(i,p.z,near)
     s.root=draft;assert op(action='turn')=={'FINISHED'};op(action='generate');at,two=rider()
     assert (at-seven).xy.length<6 and abs(abs((one-two+math.pi)%math.tau-math.pi)-math.pi)<.3,(one,two)
     s.root=draft;arrow.location=loop.matrix_world@loop.data.vertices[0].co;arrow.rotation_euler.z=0
+    # The blue frame shows the room a loop may use. It follows the trail width, and a loop that fills it builds.
+    frame=next(o for o in draft.objects if o.get('sf_key')=='looparea');size=lambda:max(v.co.x for v in frame.data.vertices);wide=size()
+    s.width=2000;assert size()<wide-2,(wide,size(),'sf_request' in draft);s.width=1340
+    X,Y=(max(abs(v.co[j]) for v in frame.data.vertices)-1.5 for j in (0,1))
+    old=[v.co.copy() for v in loop.data.vertices]
+    kx,ky=(max(abs(v.co[j]) for v in loop.data.vertices) for j in (0,1))
+    for v in loop.data.vertices:v.co.x*=.97*X/kx;v.co.y*=.97*Y/ky
+    arrow.location=loop.matrix_world@loop.data.vertices[0].co
+    assert op(action='generate')=={'FINISHED'}
+    assert sf.tools.terrain(s.root).dimensions.x>240,sf.tools.terrain(s.root).dimensions
+    s.root=draft
+    for v in loop.data.vertices:v.co.x*=1.15
+    try:op(action='generate');raise AssertionError('built a loop bigger than the frame')
+    except RuntimeError as e:assert 'blue frame' in str(e),e
+    for v,co in zip(loop.data.vertices,old):v.co=co
+    arrow.location=loop.matrix_world@loop.data.vertices[0].co
     # Too low: a plain message, no track.
     loop.data.vertices[5].co.z-=80
     try:op(action='generate');raise AssertionError('built a loop that goes too low')
