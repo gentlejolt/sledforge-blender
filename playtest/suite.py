@@ -20,8 +20,18 @@ def engine(**request):
     if r.returncode:raise ValueError(r.stderr.splitlines()[0])
     return r.stdout
 
-def route(slot,style='glacier',nodes=LOOP,width=1340):
-    return dict(source=SOURCE,id=slot,layout=dict(nodes=nodes,width=width,style=style,bankSkin=SKIN[style])),lambda edits:None
+HILLS=[0,0,600,1400,2400,3000,3000,2600,1800,2400,3600,2400,1200,600,200,0]   # game units below the first point
+
+def starting(at,back=False,nodes=None):
+    """The loop started at point `at`, ridden the other way round with back."""
+    nodes=nodes or LOOP;turned=nodes[at:]+nodes[:at]
+    return turned[:1]+turned[1:][::-1] if back else turned
+
+def route(slot,style='glacier',nodes=LOOP,width=1340,heights=None,level=0):
+    layout=dict(nodes=nodes,width=width,style=style,bankSkin=SKIN[style],trim=True)
+    if heights:layout['heights']=heights
+    if level:layout['level']=level
+    return dict(source=SOURCE,id=slot,layout=layout),lambda edits:None
 
 def hill(slot,height=200,radius=1500,at=.4):
     """Raise the snow across the racing line of an original course, leaving the AI lanes alone."""
@@ -34,6 +44,11 @@ def hill(slot,height=200,radius=1500,at=.4):
 
 CASES={
     **{f'new {style} {slot}':(route,slot,style) for slot,style in [(9,'glacier'),(9,'plain'),(9,'canyon'),(10,'forest'),(11,'rally'),(1,'forest'),(5,'glacier'),(8,'canyon')]},
+    **{f'hills {style} {slot}':(route,slot,style,LOOP,1340,HILLS) for slot,style in [(9,'glacier'),(10,'plain'),(5,'canyon')]},
+    # Starts elsewhere on the loop, in both directions, square to the map and at an angle.
+    **{f'start {name} {slot}':(route,slot,'glacier',starting(at,back)) for name,at,back,slot in [('south',0,True,9),('point 7',7,False,2),('point 4',4,False,9),('point 4 back',4,True,5)]},
+    # Hills started in a valley, built where they were drawn.
+    'start low point 7 9':(route,9,'glacier',starting(7),1340,[h-HILLS[7] for h in starting(7,nodes=HILLS)],HILLS[7]),
     **{f'hill {slot}':(hill,slot) for slot in range(1,12)},
 }
 

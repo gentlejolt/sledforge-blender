@@ -1,7 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),round=x=>Math.round(x/8)*8
+const STEEP=800                // a gap in a loop track is not filled when its snow differs in height by more than this
 const start=[-4900,-2180],names=['Demo','Pine Valley','Kodiak Canyon','Hard Pack','Eagle Ridge','Glacial Grind',"Goat’s Bluff",'Perilous Pass','Lost Peak',...Array.from({length:6},(_,i)=>'Super Snocross '+(i+1))]
 const fresh=()=>({format:'SledForge.2',title:'Frostline',style:'glacier',bankSkin:'IA05',sections:[],id:9,newTrack:true,width:1340,nodes:[start,[-4880,2300],[-3360,5120],[-320,4800],[1560,1770],[4500,3050],[6530,1360],[5850,-2930],[2820,-4510],[340,-2210],[-2290,-4870],[-4660,-4660]],strokes:[]})
+// Where a loop track starts and which way it heads. Old loop tracks (no trim) keep the template's
+// fixed grid. New ones start at their first point, heading along the trail. Positions of the grid
+// and the start boxes use the nearest quarter turn, because trigger boxes can only lie square to the map.
+function startFrame(P,path){
+ if(!P.trim)return {x:start[0],z:start[1],t:0,q:0,wide:1,drop:0}
+ const [x,z]=path[0],[u,w]=path[1],[a,b]=path[path.length-1],t=Math.atan2(u-a,w-b),q=Math.round(t/(Math.PI/2))*(Math.PI/2)
+ const drop=loopDrop(P)
+ return {x,z,t,q,wide:Math.max(1,(P.width/2+250)/(804*Math.cos(t-q))),drop}
+}
+// How far below the template's start height a loop track starts. The track sits where it was drawn
+// (level is the start's height below the template's), unless part of it would be more than 10 units
+// above the template's start, where the game draws little: then the whole track sinks to fit.
+function loopDrop(P){return P.trim?Math.max(P.level||0,-1000-Math.min(0,...(P.heights||[]))):0}
+// A point given across (right) and along (ahead) the start, turned by angle a.
+function fromStart(S,across,along,a=S.t){return [S.x+across*Math.cos(a)+along*Math.sin(a),S.z-across*Math.sin(a)+along*Math.cos(a)]}
 function curve(nodes,open=false){
  let out=[],n=nodes.length
  if(n<3&&!open||n<2)return nodes.slice()
@@ -38,25 +54,32 @@ function brush(P,x,z){
  return P.features?.length?designHeight(P,x,z,y,m):[round(clamp(y,-960,960)),m]
 }
 function terrain(P,open=false){
- let path=curve(P.nodes,open),verts=[],faces=[],W=id===12?37:55,H=gridRows,sx=26244/(W-1),sz=25116/(H-1)
+ let path=curve(P.nodes,open),verts=[],faces=[],W=id===12?37:55,H=gridRows,sx=26244/(W-1),sz=25116/(H-1),reach=[]
  path.open=open
+ // Heights of the loop points, in game units below the first point, follow the same curve as the route.
+ const rise=P.heights&&curve(P.nodes.map((q,i)=>[P.heights[i],0]),open).map(q=>q[0])
+ const below=index=>{let k=index*12,i=Math.floor(k),t=k-i,n=rise.length;return rise[i%n]+(rise[(i+1)%n]-rise[i%n])*t}
+ const low=P.trim?7400:1160,S=startFrame(P,path)
  const styled=P.style&&P.style!=='plain',kit=styled||P.sections?.length||P.bankSkin,skins=new Map(),tiles=[]
  for(let i=0;i<W;i++)for(let j=0;j<H;j++){
- let x=-13122+Math.round(i*sx),z=-12558+Math.round(j*sz),part=kit||open?pieceSample(P,path,x,z):null,r=part?.r??distance(x,z,path),t=clamp((r-P.width/2)/1190,0,1)
+ let x=-13122+Math.round(i*sx),z=-12558+Math.round(j*sz),part=kit||open||rise?pieceSample(P,path,x,z):null,r=part?.r??distance(x,z,path),t=clamp((r-P.width/2)/1190,0,1)
  let [h,m,cut=0]=brush(P,x,z)
- tiles.push(part)
+ tiles.push(part);reach.push(r)
  h+=part?.lift||0
  let y=round(-312-(1-cut)*t*t*(3-2*t)*(810+145*Math.sin(x/980+z/650))-h)
  if(styled&&Number.isFinite(r)){
  // Broad terrain follows the course. Fade to a flat start grid.
- let fade=clamp((Math.hypot(x+4900,z+2180)-1150)/1800,0,1)
+ let fade=clamp((Math.hypot(x-S.x,z-S.z)-1150)/1800,0,1)
  let relief=P.style==='canyon'?1.28:P.style==='rally'?.68:1
  let roll=105*Math.sin(x/1700+z/1450)+70*Math.cos(z/950-x/1400)
  let ridge=225+155*Math.sin(x/740+z/515)+120*Math.cos(z/830-x/480)+92*Math.sin(x/297)*Math.cos(z/330)
  y=round(y-fade*relief*(roll+t*t*ridge+part.bank)*(1-cut))
  }
- if(Math.abs(x+4900)<1080&&Math.abs(z+2300)<580)y=-312
- y=clamp(clamp(y,-1920,1160)-(P.corners?.[verts.length]||0),-1920,1160)
+ // Hills and valleys from the loop. Fade to a flat start grid.
+ if(rise)y=round(y+S.drop+below(part.index)*clamp((Math.hypot(x-S.x,z-S.z)-1150)/1800,0,1))
+ {const across=(x-S.x)*Math.cos(S.t)-(z-S.z)*Math.sin(S.t),along=(x-S.x)*Math.sin(S.t)+(z-S.z)*Math.cos(S.t)
+ if(Math.abs(across)<1080&&Math.abs(along+120)<580)y=-312+S.drop}
+ y=clamp(clamp(y,-1920,low)-(P.corners?.[verts.length]||0),-1920,low)
  verts.push([x,y,z,m<0?(r<P.width/2?0:1):m])
  if(i&&j){let a=i*H+j;faces.push([a-H-1,a-H,a-1],[a-1,a-H,a])}
  }
@@ -85,7 +108,72 @@ function terrain(P,open=false){
  let l=clamp(.5+.25*Math.sin(x/490+z/620)+.25*Math.cos(x/1800-z/800),0,1)
  return [238-77*shadow-27*l,249-55*shadow-18*l,255-28*shadow-5*l].map(Math.round)
  }):null
- return shiftCorners(P,{verts,faces,path,sample,skins,lighting})
+ // Like the original courses, the snow ends at the top of the banks and the rest is sky.
+ // Triangles across that line are cut along it. grid keeps each point's place in the grid for its pictures.
+ let grid=null,edge=P.width/2+1190,solid=()=>true
+ if(P.trim){
+ grid=verts.map((_,k)=>[Math.floor(k/H),k%H])
+ // Openings narrower than twice GAP close up: two nearby passes leave no crack of sky between their
+ // banks, and tight inside corners get a round fill. The snow ends where a point is farther than GAP
+ // inside the outline that lies GAP beyond the bank tops. That distance is smooth, so the cut stays clean.
+ const GAP=1200,far=edge+GAP,rim=[]
+ for(let i=0;i<W;i++)for(let j=0;j<H;j++)for(const [u,w] of [[1,0],[0,1]]){
+ // Beyond the grid counts as outside.
+ if(u&&(!i||!j||i===W-1||j===H-1)&&reach[i*H+j]<far)rim.push([verts[i*H+j][0],verts[i*H+j][2]])
+ if(i+u>=W||j+w>=H)continue
+ const a=i*H+j,b=(i+u)*H+j+w
+ if((reach[a]<far)===(reach[b]<far))continue
+ const t=(far-reach[a])/(reach[b]-reach[a]);rim.push([verts[a][0]+(verts[b][0]-verts[a][0])*t,verts[a][2]+(verts[b][2]-verts[a][2])*t])
+ }
+ const d=verts.map(([x,,z],k)=>{
+ if(reach[k]<=edge||reach[k]>=far)return reach[k]-edge
+ let e=Infinity
+ for(const [X,Z] of rim)e=Math.min(e,(X-x)**2+(Z-z)**2)
+ return Math.min(reach[k]-edge,GAP-Math.sqrt(e))
+ })
+ // A gap between passes at different heights stays open, since filling it would build a cliff.
+ // Each gap is judged as a whole, so its edge stays the clean bank top.
+ const seen=new Uint8Array(verts.length)
+ for(let k=0;k<W*H;k++){
+ if(seen[k]||!(d[k]<0&&reach[k]>edge))continue
+ const group=[k],todo=[k];seen[k]=1
+ while(todo.length){const n=todo.pop(),i=Math.floor(n/H),j=n%H
+ for(const [u,w] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=i+u,b=j+w,m=a*H+b;if(a>=0&&b>=0&&a<W&&b<H&&!seen[m]&&d[m]<0&&reach[m]>edge){seen[m]=1;todo.push(m);group.push(m)}}}
+ const ys=group.map(n=>verts[n][1])
+ if(Math.max(...ys)-Math.min(...ys)>STEEP)for(const n of group)d[n]=reach[n]-edge
+ }
+ const made=new Map(),kept=[]
+ const cut=(a,b)=>{
+ const t=d[a]/(d[a]-d[b])
+ if(t<.02)return a
+ const key=Math.min(a,b)+','+Math.max(a,b)
+ if(made.has(key))return made.get(key)
+ const mix=(p,q)=>p.map((v,i)=>v+(q[i]-v)*t),[x,y,z]=mix(verts[a].slice(0,3),verts[b].slice(0,3)).map(Math.round)
+ verts.push([x,y,z,verts[a][3]]);grid.push(mix(grid[a],grid[b]))
+ if(lighting)lighting.push(lighting[a]&&lighting[b]?mix(lighting[a],lighting[b]).map(Math.round):lighting[a])
+ made.set(key,verts.length-1);return verts.length-1
+ }
+ for(const f of faces){
+ const inside=f.map(k=>d[k]<=0)
+ if(inside.every(Boolean)){kept.push(f);continue}
+ if(!inside.some(Boolean))continue
+ const poly=[]
+ f.forEach((a,e)=>{const b=f[(e+1)%3];if(inside[e])poly.push(a);if(inside[e]!==inside[(e+1)%3])poly.push(inside[e]?cut(a,b):cut(b,a))})
+ for(let k=1;k+1<poly.length;k++){
+ const tri=[poly[0],poly[k],poly[k+1]]
+ if(new Set(tri).size<3)continue
+ kept.push(tri);if(skins.has(f))skins.set(tri,skins.get(f))
+ }
+ }
+ faces=kept
+ // The collision map ends with the snow, a little wider so the bank tops stay solid.
+ solid=(x,z)=>{
+ let a=clamp((x+13122)/sx,0,W-1.001),b=clamp((z+12558)/sz,0,H-1.001),i=Math.floor(a),j=Math.floor(b),k=i*H+j
+ a-=i;b-=j
+ return (a+b<1?d[k]*(1-a-b)+d[k+H]*a+d[k+1]*b:d[k+H+1]*(a+b-1)+d[k+1]*(1-a)+d[k+H]*(1-b))<=64
+ }
+ }
+ return shiftCorners(P,{verts,faces,path,sample,solid,skins,lighting,grid,start:S})
 }
 function readCourse(bin,id){
  let [l,n]=meta[id],d=new Uint8Array(n)
@@ -119,12 +207,12 @@ function existing(P,C){
 function geometry(P,C){return P.newTrack?terrain(P):existing(P,C)}
 // Verified North American slot 9. The gantry is a connected island
 // in both terrain meshes. Rotate it half a turn for the +Z starting grid.
-function startGate(c,name='psx'){
+function startGate(c,name='psx',S=startFrame({})){
  const raw=c.files[name].raw,v=view(raw),n=v.getUint32(0,true),first=1166,count=48
  const verts=[],faces=[]
  for(let i=first;i<first+count;i++){
- let k=8+i*12,s=j=>v.getInt16(k+j,true)
- verts.push([start[0]+4392-s(0),s(2)-707,start[1]-3019-s(4),raw.subarray(k+6,k+12)])
+ let k=8+i*12,s=j=>v.getInt16(k+j,true),[x,z]=fromStart(S,4392-s(0),-3019-s(4))
+ verts.push([Math.round(x),s(2)-707+S.drop,Math.round(z),raw.subarray(k+6,k+12)])
  }
  for(let k=8+12*n,i=0;k<raw.length;k+=28,i++){
  let f=[0,4,8].map(j=>v.getUint32(k+j,true)-first)
@@ -151,7 +239,11 @@ function withGate(mesh,box,gate){
  return out
 }
 function writeMesh(G){
- let {verts,faces}=G,V=verts.length,F=faces.length
+ // Points no face uses are left out. Pictures still follow the full grid, so UVs use the old numbers.
+ let {verts,faces}=G,used=new Int32Array(verts.length).fill(-1),order=[]
+ for(let f of faces)for(let a of f)if(used[a]<0){used[a]=0;order.push(a)}
+ order.sort((a,b)=>a-b).forEach((a,i)=>used[a]=i)
+ let V=order.length,F=faces.length
  let raw=new Uint8Array(8+12*V+28*F),v=view(raw),box=new Uint8Array(12+4*54*52),b=view(box)
  v.setUint32(0,V,true);v.setUint32(4,F,true)
  ;[-13824,-3584,-13312,54,1,52].forEach((x,i)=>b.setInt16(i*2,x,true))
@@ -160,8 +252,8 @@ function writeMesh(G){
  let [x,z]=[0,2].map(k=>f.reduce((a,i)=>a+verts[i][k],0)/3)
  groups[Math.floor((x+13824)/512)*52+Math.floor((z+13312)/512)].push(f)
  }
- verts.forEach(([x,y,z,m],i)=>{
- let k=8+12*i
+ order.forEach((i,n)=>{
+ let [x,y,z,m]=verts[i],k=8+12*n
  ;[x,y,z].forEach((a,j)=>v.setInt16(k+j*2,a,true))
  raw.set(G.lighting?.[i]|| (m===5?[70,167,255]:m===2?[191,153,237]:m===1?[117,152,186]:[221,242,255]),k+8)
  })
@@ -170,14 +262,14 @@ function writeMesh(G){
  b.setUint16(12+4*j,i,true);b.setUint16(14+4*j,i,true)
  for(let f of group){
  let k=8+12*V+28*i++
- f.forEach((a,j)=>v.setUint32(k+4*j,a,true))
+ f.forEach((a,j)=>v.setUint32(k+4*j,used[a],true))
  let skin=G.skins?.get(f)
  if(skin){
- let [a,b,c]=tileUV(f,G.lighting),[u,w,h,j]=Array.from(skin,ch=>ch.charCodeAt(0))
+ let [a,b,c]=tileUV(f,G.lighting,G.grid),[u,w,h,j]=Array.from(skin,ch=>ch.charCodeAt(0))
  raw.set([0,0,...c,...a,u,w,...b,h,j,0,0,0,0],k+12)
  continue
  }
- let uv=f.map(a=>[(Math.floor(a/gridRows)%2)*255,(a%gridRows)*255%510]).flat()
+ let uv=G.grid?f.map(a=>G.grid[a].map(n=>Math.round(255*(1-Math.abs(n%2-1))))).flat():f.map(a=>[(Math.floor(a/gridRows)%2)*255,(a%gridRows)*255%510]).flat()
  raw.set([0,1,uv[0],uv[1],uv[2],uv[3],83,78,uv[4],uv[5],48,49,0,0,0,0],k+12)
  }})
  return {psx:raw,npsx:raw,box,nbox:box}
@@ -185,6 +277,10 @@ function writeMesh(G){
 function compile(P,bin){
  checkBends(P)
  validateKit(P)
+ // The game cannot draw snow much higher than the template's start, but it has room far below it.
+ check(!P.heights||Array.isArray(P.heights)&&P.heights.length===P.nodes.length&&P.heights.every(Number.isFinite),'Invalid loop heights.')
+ check(P.level===undefined||Number.isFinite(P.level),'Invalid loop height.')
+ check(Math.max(0,...(P.heights||[]))+loopDrop(P)<=6400,'Part of the loop is too low. Keep every point above Z −61, and the whole loop within 74 units from top to bottom.')
  let slot=P.newTrack?(P.destination??9):P.id
  check(slots.includes(slot),'Invalid course slot')
  let source=readCourse(bin,P.newTrack?9:P.id),bent=!!P.bends?.length,C=flowPreview(source,P),G=geometry(P,C),{files,l,d}=C,raw={},v=view(d)
@@ -202,7 +298,7 @@ function compile(P,bin){
  raw.nbox=raw.box.slice()
  const trees=P.style==='forest'?woodedBanks(P,G,readCourse(bin,1)):null
  for(let [mesh,box] of [['psx','box'],['npsx','nbox']]){
- raw[mesh]=withGate(raw[mesh],raw[box],startGate(source,mesh))
+ raw[mesh]=withGate(raw[mesh],raw[box],startGate(source,mesh,G.start))
  if(trees)raw[mesh]=withGate(raw[mesh],raw[box],trees)
  }
  }else for(let name of ['psx','npsx']){
@@ -226,7 +322,7 @@ function compile(P,bin){
  let k=20+i*2,a=grid.getInt16(k,true),x=C.x+(i%C.W-2)*128,z=C.z+(Math.floor(i/C.W)-2)*128
  let [h,m]=brush(P,x,z)
  if(P.newTrack){
- if(Math.abs(x)>13122||Math.abs(z)>12558){grid.setInt16(k,-26000,true);continue}
+ if(Math.abs(x)>13122||Math.abs(z)>12558||!G.solid(x,z)){grid.setInt16(k,-26000,true);continue}
  if(m<0)m=distance(x,z,G.path)<=P.width*.5?0:1
  grid.setInt16(k,(G.sample(x,z)-24000)|m,true)
  }else if(a!==-26000&&a>=-28000&&a<=-18000){
@@ -257,17 +353,22 @@ function compile(P,bin){
  }}
  if(P.newTrack){
  // Align the first Snocross slot with the studio’s southbound start.
- for(let i=0;i<4;i++)[-4648-174*i,-319,-2374,0].forEach((q,j)=>game.setInt16(0x568+8*i+j*2,q,true))
- ;[-5028,34,-4049,0].forEach((q,j)=>game.setInt16(0x588+j*2,q,true))
+ const S=G.start,heading=((Math.round(S.t*4096/(2*Math.PI))+6144)%4096)-2048
+ const spot=(across,y,along)=>{const [x,z]=fromStart(S,across,along,S.q);return [Math.round(x),y+S.drop,Math.round(z),heading]}
+ for(let i=0;i<4;i++)spot(252-174*i,-319,-194).forEach((q,j)=>game.setInt16(0x568+8*i+j*2,q,true))
+ ;spot(-128,34,-1869).forEach((q,j)=>game.setInt16(0x588+j*2,q,true))
  const gate=(i,values)=>values.forEach((q,t)=>game.setInt16(0x1fa0+20*i+2*t,Math.round(q),true))
  for(let i=0;i<19;i++){
  let j=Math.round(i*n/19),[x,z]=line[j],[u,w]=line[(j+1)%n],r=P.width*.66
- let [a,b]=Math.abs(u-x)>Math.abs(w-z)?[180,r]:[r,180]
- gate(i,[x-a,-2500,z-b,x+a,1100,z+b])
+ let [a,b]=Math.abs(u-x)>Math.abs(w-z)?[180,r]:[r,180],h=P.trim?G.sample(x,z):-312
+ gate(i,[x-a,h-2188,z-b,x+a,h+1412,z+b])
  }
- gate(19,[-5719,-1243,-2277,-4111,-105,-2117])
- gate(20,[-5719,-1243,-2548,-4111,-105,-2388])
- gate(21,[-5719,-1243,-1337,-4111,-105,-1177])
+ // Finish line, the box that arms it from behind, and the one that clears the grid ahead.
+ const slab=(i,from,to)=>{
+ const c=[[-819*S.wide,from],[789*S.wide,to]].map(([a,b])=>fromStart(S,a,b,S.q))
+ gate(i,[Math.min(c[0][0],c[1][0]),-1243+S.drop,Math.min(c[0][1],c[1][1]),Math.max(c[0][0],c[1][0]),-105+S.drop,Math.max(c[0][1],c[1][1])])
+ }
+ slab(19,-97,63);slab(20,-368,-208);slab(21,843,1003)
  }
  }
  if(P.patch)P.patch(raw)
@@ -387,11 +488,11 @@ function pieceSample(p,path,x,z){
  let side=((x-X)*(v-b)-(z-Z)*(u-a))/(Math.hypot(u-a,v-b)||1)
  bank=clamp(Math.sin(turn)*side*.39,0,190)*clamp(2-r*2/p.width,0,1)
  }
- return {r,lift,bank,skin:r<p.width*.53?s?.skin:(r<p.width*.95?p.bankSkin:'')}
+ return {r,index,lift,bank,skin:r<p.width*.53?s?.skin:(r<p.width*.95?p.bankSkin:'')}
 }
-function tileUV(face,wide){
+function tileUV(face,wide,grid){
  const span=wide?3:1,uv=n=>Math.round(255*(1-Math.abs(n%(span*2)/span-1)))
- return face.map(i=>[uv(Math.floor(i/gridRows)),uv(i%gridRows)])
+ return face.map(i=>grid?grid[i].map(uv):[uv(Math.floor(i/gridRows)),uv(i%gridRows)])
 }
 function validateKit(p){
  if(p.returnAt!==undefined)check(p.newTrack&&Number.isInteger(p.returnAt)&&p.returnAt>=2&&p.returnAt<=p.nodes.length,'Invalid finish point.')

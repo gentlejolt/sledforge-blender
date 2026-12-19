@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,6,2),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+           "blender":(4,3,0),"version":(0,6,3),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road,model,lanes
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
@@ -31,6 +31,8 @@ class Settings(bpy.types.PropertyGroup):
     shared:StringProperty(description='The last disc copy made from a track patch')
     hint:StringProperty()
     kind:EnumProperty(name='Place',items=options(palette))
+    scratch:EnumProperty(name='Start from',items=[('road','Road builder','Lay a new road through the chosen course with the road builder. Bend its line and drop jumps, caves and other pieces on it'),
+                                                  ('loop','Loop builder','Draw a loop, with hills if you like, and build a new course along it: the trail, banks on both sides and sky beyond')])
     style:EnumProperty(name='Banks',items=options(dict(glacier='Glacier',forest='Pine forest',rally='Snow rally',canyon='Canyon',plain='Plain')))
     width:IntProperty(name='Trail width',min=850,max=2100,default=1340)
     lane_rules:BoolProperty(name='Show lane rules',description='Color the AI lane points by what CPU riders may do there',default=True)
@@ -167,19 +169,43 @@ def read(o):
         return dict(points=[a,b],flag=o['sf_flag'])
     return dict(points=[game(o.matrix_world.translation)],yaw=-round(o.matrix_world.to_euler().z*4096/math.tau))
 
-def layout_points(o):
+def layout_points(o,marker=None):
     pts=read(o)['points']
     links=[[] for _ in pts]
     for e in o.data.edges:
         a,b=e.vertices
         links[a].append(b);links[b].append(a)
     if len(pts)<4 or any(len(q)!=2 for q in links):raise ValueError('Make one closed loop with at least four vertices')
-    idx=[0,max(links[0],key=lambda j:pts[j][2])]
+    if marker:
+        # The loop point nearest the Start arrow, then the neighbor the arrow points to.
+        at=game(marker.matrix_world.translation);way=marker.matrix_world.col[1]
+        first=min(range(len(pts)),key=lambda i:(pts[i][0]-at[0])**2+(pts[i][2]-at[2])**2)
+        idx=[first,max(links[first],key=lambda j:(pts[j][0]-pts[first][0])*way.x+(pts[j][2]-pts[first][2])*way.y)]
+    else:idx=[0,max(links[0],key=lambda j:pts[j][2])]      # loops drawn before the Start arrow
     while len(idx)<len(pts):
         j=next(x for x in links[idx[-1]] if x!=idx[-2])
         if j in idx:raise ValueError('Use one continuous loop')
         idx.append(j)
-    return [[pts[i][0],pts[i][2]] for i in idx]
+    # Heights count from the start point, in game units, so lifting the whole loop changes nothing.
+    return [[pts[i][0],pts[i][2]] for i in idx],[pts[i][1]-pts[idx[0]][1] for i in idx],idx[0]
+
+def start_marker(root,at):
+    """An orange arrow with START beside it, lying on the loop. The race starts at the loop point
+    nearest to it and goes the way it points (its local Y)."""
+    mat=bpy.data.materials.get('SledForge start') or bpy.data.materials.new('SledForge start')
+    mat.diffuse_color=(1,.55,.05,1)
+    me=bpy.data.meshes.new('Start')
+    me.from_pydata([(-2.5,-14,0),(2.5,-14,0),(2.5,0,0),(7,0,0),(0,12,0),(-7,0,0),(-2.5,0,0)],[],[(0,1,2,6),(5,6,2,3,4)])
+    me.materials.append(mat)
+    a=bpy.data.objects.new('Start',me);root.objects.link(a)
+    a['sf_key']='loopstart';a.location=at;a.lock_rotation=(True,True,False);a.lock_scale=(True,)*3;a.show_in_front=True
+    # The word follows the arrow but does not turn with it, so it always reads the right way up in top view.
+    k=bpy.data.curves.new('START','FONT');k.body='START';k.size=10;k.align_x='CENTER';k.extrude=.1;k.materials.append(mat)
+    t=bpy.data.objects.new('START',k);root.objects.link(t);t.location=(0,16,1);t.show_in_front=True;t.hide_select=True
+    follow=t.constraints.new('COPY_LOCATION');follow.target=a;follow.use_offset=True
+    return a
+
+def start_arrow(root):return next((o for o in root.objects if o.get('sf_key')=='loopstart'),None)
 
 def load(ctx,draft=False):
     s=ctx.scene.sf
@@ -187,7 +213,15 @@ def load(ctx,draft=False):
     slot=int(s.slot)
     layout=None
     if draft:
-        layout=dict(nodes=layout_points(next(o for o in s.root.objects if o.get('sf_key')=='layout')),width=s.width,style=s.style,bankSkin=dict(plain='',canyon='BC01',rally='IC06').get(s.style,'IA05'))
+        # trim leaves out the snow far from the trail. Older loop tracks lack it and keep their full grid, so their edits still fit.
+        loop=next(o for o in s.root.objects if o.get('sf_key')=='layout');marker=start_arrow(s.root)
+        nodes,heights,first=layout_points(loop,marker)
+        if marker:marker.location=loop.matrix_world@loop.data.vertices[first].co      # show where the race really starts
+        layout=dict(nodes=nodes,width=s.width,style=s.style,bankSkin=dict(plain='',canyon='BC01',rally='IC06').get(s.style,'IA05'),trim=True)
+        if any(heights):layout['heights']=heights
+        # The track sits where the loop was drawn: the start's height below the template's start.
+        y=round(-(loop.matrix_world@loop.data.vertices[first].co).z*100)
+        if marker and y!=-312:layout['level']=y+312
     req=dict(source=source,id=slot,layout=layout)
     data=json.loads(run(**req))
     root=collection('SledForge • '+courses[slot-1],ctx.scene.collection)
@@ -363,8 +397,9 @@ def place_prop(c,s):
 
 HELP=dict(
     load='Read the chosen course from your disc into a new track',
-    draft='Draw a loop in top view and build a flat course from it',
+    draft='Start a new track the way chosen below: a road through the chosen course, or a loop drawn in top view',
     generate='Build a new course along the loop. Building again starts another track',
+    turn='Turn the Start arrow around, so the race goes round the loop the other way',
     place='Put the chosen object at the 3D cursor. Shift + right-click moves the cursor',
     model='Turn the selected models of your own into landmarks: simpler, lit for day and night, and standing at the 3D cursor',
     fit='Move lanes, starts, triggers, wildlife and original props back to their height above the snow. Safe to repeat',
@@ -385,13 +420,24 @@ class Workshop(bpy.types.Operator):
     def execute(self,c):
         s=c.scene.sf
         try:
-            if self.action not in ('load','draft','generate','playshared'):ready(s)
-            if self.action=='draft':
+            if self.action not in ('load','draft','generate','playshared','turn'):ready(s)
+            if self.action=='draft' and s.scratch=='road':
+                load(c)
+                o=road.begin(c,s)
+                bpy.ops.object.select_all(action='DESELECT');o.select_set(True);c.view_layer.objects.active=o
+                self.report({'INFO'},'Bend the Road line, add pieces, then press Build road')
+            elif self.action=='draft':
                 root=collection('SledForge • Draw route',c.scene.collection)
                 root['sf_draft']=True
                 o=build(root,dict(key='layout',label='Loop • edit in top view',points=[[x,-312,z] for x,z in initial],loop=True),{}, {})
                 o.show_wire=True
+                start_marker(root,o.matrix_world@o.data.vertices[0].co)
                 activate(c,root,o)
+            elif self.action=='turn':
+                a=start_arrow(s.root) if s.root else None
+                if not a:raise ValueError('Press New route from scratch with Loop builder first')
+                a.rotation_euler.z+=math.pi
+                bpy.ops.object.select_all(action='DESELECT');a.select_set(True);c.view_layer.objects.active=a
             elif self.action=='place':
                 p=game(c.scene.cursor.location)
                 if s.kind in animals:
@@ -504,6 +550,7 @@ class Panel(bpy.types.Panel):
         box.prop(s,'slot')
         button('load','Import disc course')
         button('draft','New route from scratch')
+        box.row(align=True).prop(s,'scratch',expand=True)
         if c.mode!='OBJECT':box.label(text='Tab to finish editing')
         prefs=preferences()
         emulator=bool(find_emulator(prefs.emulator if prefs else ''))
@@ -526,7 +573,10 @@ class Panel(bpy.types.Panel):
         box.prop(s,'root',text='Active')
         box.label(text=s.root.name)
         if 'sf_request' not in s.root:
-            box.label(text='Edit loop in XY. Keep first point.')
+            box.label(text='Tab, then G moves points in top view.')
+            box.label(text='G Z raises or lowers them for hills.')
+            box.label(text='Move the Start arrow to any point.')
+            if start_arrow(s.root):button('turn','Ride the other way')
             box.prop(s,'style')
             box.prop(s,'width')
             button('generate','Build track from loop')

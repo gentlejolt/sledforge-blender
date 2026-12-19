@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory(prefix='sledforge-') as maker,tempfile.Temporar
         assert bpy.ops.sled.apply(filepath=str(example))=={'FINISHED'} and Path(s.shared).stem.startswith(example.stem),example.name
         clean()
     # A course made from a loop, in another place on the disc.
-    s.slot='12';assert op(action='draft')=={'FINISHED'} and op(action='generate')=={'FINISHED'}
+    s.slot='12';s.scratch='loop';assert op(action='draft')=={'FINISHED'} and op(action='generate')=={'FINISHED'}
     root=s.root;assert 'sf_request' in root
     s.output=str(maker/'Loop.bin');s.source=str(original)
     request=json.loads(root['sf_request']);request['source']=str(original);root['sf_request']=json.dumps(request)

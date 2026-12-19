@@ -112,7 +112,8 @@ function runJob(coarse){
  const donorBin=bin
  if(layout){
    const p={...fresh(),...layout,destination:id}
-   check(same(p.nodes[0],start)&&p.nodes[1][1]>start[1]+500,'Keep the first point at the grid and leave heading north (+Y).')
+   // Loop tracks from before the movable start keep the template's fixed grid.
+   if(!p.trim)check(same(p.nodes[0],start)&&p.nodes[1][1]>start[1]+500,'Keep the first point at the grid and leave heading north (+Y).')
    bin=compile(p,bin)
  }
  let note=''

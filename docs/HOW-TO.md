@@ -4,6 +4,7 @@ Short recipes with pictures. Each one starts with your original **Track 01 BIN**
 
 - [Play a track somebody shared](#play-a-track-somebody-shared)
 - [Build a new road](#build-a-new-road)
+- [Build a course from a loop](#build-a-course-from-a-loop)
 - [Paint ice, grass and other textures](#paint-ice-grass-and-other-textures)
 - [Add your own model](#add-your-own-model)
 - [Steer the CPU riders](#steer-the-cpu-riders)
@@ -22,8 +23,8 @@ Short recipes with pictures. Each one starts with your original **Track 01 BIN**
 
 ![A road line with jumps, banks and an ice arch on it, and the snow built around it](blender-road.jpg)
 
-1. Choose a **Course** and press **Import disc course**. The new road gets its style.
-2. Under **Road**, press **Start a road**, then **Edit the line**. Click a point and press **G** to move it, or **G** then **Z** to raise it. Press **Tab** when done.
+1. Choose a **Course**, keep **Road builder** picked and press **New route from scratch**. The new road gets the course's style. (On a course you already imported, press **Start a road** under **Road** instead.)
+2. Press **Edit the line**. Click a point and press **G** to move it, or **G** then **Z** to raise it. Press **Tab** when done.
 3. **Shift + right-click** on the road to set the 3D cursor. Pick a piece, such as **Jump** or **Cave**, and press **Add at 3D cursor**.
 4. Press **Build road**. Change anything and press it again, as often as you like.
 
@@ -32,6 +33,20 @@ Racers, lanes, signs and the finish follow the new road. The road builder is opt
 | Ice in the road | A cave |
 |---|---|
 | ![Racing towards a block of ice spikes that splits the road](game-ice.jpg) | ![Racing through a dark cave](game-cave.jpg) |
+
+## Build a course from a loop
+
+![A loop track with hills: the trail and its banks, with empty space around them](blender-loop.jpg)
+
+1. Choose a **Course** to replace, pick **Loop builder** and press **New route from scratch**. An orange loop appears.
+2. Press **Tab**, click a point and press **G** to move it. **G** then **Z** lowers or raises it for a hill. The track is built at the height you draw, and can span 74 units from top to bottom. Press **Tab** again.
+3. Move the orange **START** arrow with **G** to the point where the race should begin. It points the way the race goes. **Ride the other way** turns it around.
+
+   ![The loop with the orange START arrow on one of its points](blender-loop-start.jpg)
+
+4. Pick the **Banks** and **Trail width**, then press **Build track from loop**.
+
+The track is only the trail and its banks, like the original courses. Everything around it is sky.
 
 ## Paint ice, grass and other textures
 

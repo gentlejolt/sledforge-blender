@@ -31,7 +31,7 @@ Select **Snowfield** in Terrain. Use **Tab** for Edit Mode and **3** on the numb
 
 This builds a whole new track in the style of the course you imported, with its own walls, caves and scenery. It is optional. To design everything by hand, skip it and see **Remodel the snow**. You can also build a rough road first and shape it by hand afterwards.
 
-1. Choose a course and press **Import disc course**. Scroll down to **Road** and press **Start a road**. A line appears along the old route.
+1. Choose a course and pick **Road builder** below **New route from scratch** (the default) and press the button. That imports the course and starts the road in one go. On a course you already imported, scroll down to **Road** and press **Start a road** instead. A line appears along the old route.
 2. Press **Edit the line**. Click a point and press **G** to move it, or **G Z** to raise and lower it. **Alt + S** makes the road wider or narrower at that point. **Ctrl + T** tilts it. To add a point, select two neighbors, right-click and choose **Subdivide**. Press **Tab** when done. Keep the start where it was, because the camera flight before the race always looks there.
 3. Set **Width**. 10 matches the original courses. 8 or less gives a tight forest trail. Choose the **Banks**: high rock walls, ice, pine forest, low snow, a ledge over the sea, or open ground.
 4. **Shift + right-click** on the road, choose a piece and press **Add at 3D cursor**. Slide it along later with **G**. It snaps to the road at the next build. With a piece selected, the panel shows its settings.
@@ -75,11 +75,17 @@ While the new model is selected, the panel shows its settings. You can change th
 
 Colors come from the model's base color, picture or painted colors. Shine, bumps, glow and animation are not used. To change the model itself, edit the hidden original and add it again. Only use models you are allowed to share.
 
-## Build a flat course from a loop
+## Build a course from a loop
 
-Select the destination slot and press **New route from scratch**. Edit the example loop in top view (numpad 7). Move vertices in XY, subdivide edges for more control or dissolve intermediate vertices. You can replace the example route by keeping only vertex zero, extruding a chain, then selecting both ends and pressing F. Keep the first point at X −49, Y −21.8. Depart toward positive Y and return from below with room to line up. The terrain spans 262.44 × 251.16 Blender units, close to the mean of the 14 stock terrain meshes. Keep the centerline within X ±120 and Y ±114, including rounded corners. Super Snocross 4 uses a coarser 37 × 37 grid to fit its archive. Other slots use 55 × 53. Leave clearance between parallel trails. Use one closed loop with four or more vertices.
+Select the destination slot, pick **Loop builder** below **New route from scratch** and press the button. Edit the example loop in top view (numpad 7). Move vertices in XY, subdivide edges for more control or dissolve intermediate vertices. You can replace the example route by extruding a chain from one point, then selecting both ends and pressing F.
 
-Return to Object Mode. Pick a bank style and trail width in game units, then **Build track from loop**. The builder uses Super Snocross 1 as its gameplay template for all destinations, including four AI lanes, start banner, spawns, course segments and finish triggers. Sculpt the resulting snow vertically. Generating again starts a separate track. Draft Z heights are ignored.
+**The start.** The orange **START** arrow marks where the race begins. Move it with **G** to any point of the loop: the race starts at the loop point nearest to it and goes the way it points. **Ride the other way** turns it around. The starting grid, the gantry and the finish line go there, and the trail levels out around it. A straight gives the riders room to line up. After a build the arrow sits exactly on the point that was used. The snow grid spans 262.44 × 251.16 Blender units, close to the mean of the 14 stock terrain meshes. That is room for a course the size of Kodiak Canyon or the Super Snocross courses. For one as big as Hard Pack, Glacial Grind or Goat’s Bluff, use the road builder on that course instead. Keep the centerline within X ±120 and Y ±114, including rounded corners. Super Snocross 4 uses a coarser 37 × 37 grid to fit its archive. Other slots use 55 × 53. Leave clearance between parallel trails. Use one closed loop with four or more vertices.
+
+**Hills.** Select a point and press **G Z** to lower or raise it. The trail follows the heights smoothly from point to point, and the banks go with it. The track is built at the height you draw it. Keep every point above Z −61. The game draws little above Z 13, so if part of the loop is higher than that, the whole track sinks to fit, and the loop can span 74 units from top to bottom. Near the start the trail levels out by itself. Look at the loop from the side (numpad 1 or 3) to see the profile.
+
+Return to Object Mode. Pick a bank style and trail width in game units, then **Build track from loop**. The builder uses Super Snocross 1 as its gameplay template for all destinations, including four AI lanes, start banner, spawns, course segments and finish triggers. Sculpt the resulting snow vertically. Generating again starts a separate track.
+
+Like the original courses, the track is only the trail and its banks. The snow ends at the top of the banks and the rest is sky. Where two passes of the trail come within about 24 units of each other, or inside a tight bend, the gap is filled with a round shelf rather than leaving a crack of sky. If the two passes are at different heights, the gap stays open instead of becoming a cliff. Loop tracks made before this change keep their full grid, so your edits on them stay where they are.
 
 ## Remodel the snow
 

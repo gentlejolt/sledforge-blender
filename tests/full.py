@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-import subprocess,sys,bpy,os,tempfile,hashlib
+import subprocess,sys,bpy,os,tempfile,hashlib,json,math
 from pathlib import Path
 import zipfile
 stage=tempfile.TemporaryDirectory()
@@ -42,12 +42,40 @@ with tempfile.TemporaryDirectory() as folder:
     items['Snowfield'].data.vertices[0].co.z+=.24
     next(o for o in items.values() if '.psx' in o.name).location.x+=.14
     save(True)
+    # New route from scratch starts a road through the chosen course unless Loop builder is picked.
+    assert s.scratch=='road'
+    s.slot='2'
+    assert op(action='draft')=={'FINISHED'} and sf.road.track(s.root) and c.object==sf.road.track(s.root)
+    s.scratch='loop'
     op(action='draft')
     s.slot='1'
+    draft=s.root;loop=next(o for o in draft.objects if o.get('sf_key')=='layout');arrow=sf.start_arrow(draft)
+    # The race starts at the loop point nearest the Start arrow, either way round.
+    seven=loop.matrix_world@loop.data.vertices[7].co
+    arrow.location=seven+sf.Vector((2,1,0))
+    def rider():
+        o=next(o for o in s.root.all_objects if o.get('sf_key')=='start0');return o.matrix_world.translation,o.matrix_world.to_euler().z
+    assert op(action='generate')=={'FINISHED'};at,one=rider()
+    assert (at-seven).xy.length<6,(at,seven);assert (arrow.location-seven).length<.01
+    s.root=draft;assert op(action='turn')=={'FINISHED'};op(action='generate');at,two=rider()
+    assert (at-seven).xy.length<6 and abs(abs((one-two+math.pi)%math.tau-math.pi)-math.pi)<.3,(one,two)
+    s.root=draft;arrow.location=loop.matrix_world@loop.data.vertices[0].co;arrow.rotation_euler.z=0
+    # Too low: a plain message, no track.
+    loop.data.vertices[5].co.z-=80
+    try:op(action='generate');raise AssertionError('built a loop that goes too low')
+    except RuntimeError as e:assert 'too low' in str(e),e
+    # Lowered points make a valley.
+    loop.data.vertices[5].co.z+=70;loop.data.vertices[6].co.z-=10
     op(action='generate')
     mesh=sf.tools.terrain(s.root).data
-    assert abs(sf.tools.terrain(s.root).dimensions.x-262.44)<.01
-    assert abs(sf.tools.terrain(s.root).dimensions.y-251.16)<.01
+    lowest=min((sf.tools.terrain(s.root).matrix_world@v.co).z for v in mesh.vertices)
+    assert lowest<-5,lowest
+    assert 'heights' in json.loads(s.root['sf_request'])['layout']
+    # The snow stops a little past the bank tops: less than the full 54 x 52 grid, and no loose points.
+    assert len(mesh.polygons)<.8*54*52*2,len(mesh.polygons)
+    assert sf.tools.terrain(s.root).dimensions.x<=262.45 and sf.tools.terrain(s.root).dimensions.y<=251.17
+    used={i for f in mesh.polygons for i in f.vertices}
+    assert len(used)==len(mesh.vertices),(len(used),len(mesh.vertices))
     paint=bpy.ops.sled.paint
     s.bank='5'
     paint(action='bank')
