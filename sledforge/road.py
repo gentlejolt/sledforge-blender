@@ -44,7 +44,10 @@ THEMES={
         blue=words('CL0','2','5','6'),dark=words('CL0','6','7'),drip=words('CB0','3','6'),cliff=words('CC0','4','5','6'),
         foot=['TLB1','TMB1','TRB1','TLB3','TMB2','TRB3'],mid=['TLM1','TMM1','TRM1','TLM1','TMM2','TRM1'],tips=['TLT1','TMT1','TRT1','TLT1','TMT2','TRT1']),
  2:dict(trail=['HP11','HP13'],wall=words('CS','01','05','06','08','10'),upper=words('CS','07','08','09'),top=['SN01'],roof=['CEN1','CEN2'],ice=['ICE1','ICE2'],sea=['ICE1','ICE2']),
- 3:dict(trail=['HP01','HP01'],wall=words('TW','01','02','03','04','05'),upper=words('TW','08','09','10'),top=['SN01'],roof=['YUN1','YUN5'],ice=['ICE1'],sea=['SN01']),
+ # Hard Pack's forest stands in three rows of pictures, as on the course: feet TW11-15, trunks TW06-10, tops TW01-05.
+ # High walls are too low for all three, so they show the feet and the tops. Tops under trunks looked like two forests.
+ 3:dict(trail=['HP01','HP01'],wall=words('TW','11','12','13','14','15'),upper=words('TW','01','02','03','04','05'),top=['SN01'],roof=['YUN1','YUN5'],ice=['ICE1'],sea=['SN01'],
+        foot=words('TW','11','12','13','14','15'),mid=words('TW','06','07','08','09','10'),tips=words('TW','01','02','03','04','05')),
  4:dict(trail=['HP14','HP14'],wall=words('CF','09','10','11','12'),upper=words('CF','13','14','15'),top=words('CF','04','05'),roof=['CF04','CF07'],sea=['SN01']),
  5:dict(trail=['HP01','HP02'],wall=words('IC','11','12','13','14','15'),upper=words('CC','06','07','08','09','10'),top=words('CC','01','02','03','04','05'),
         blue=words('BC','09','10','11','12'),roof=['BC01','BC02'],dark=words('BC','05','06','07','08'),drip=words('IW','05','06','07','08'),
@@ -118,6 +121,10 @@ def curve_line(o,closed=True):
             for i,p in enumerate(c if b==q[-1] else c[:-1]):
                 t=i/32;t=t*t*(3-2*t);pts.append(p[:]);rad.append(a.radius+(b.radius-a.radius)*t);tilt.append(a.tilt+(b.tilt-a.tilt)*t)
         return Path(pts,rad,tilt)
+    return Line(*curve_points(o))
+def curve_points(o):
+    """Points, radius and tilt along a closed road curve, about 32 to a segment."""
+    k=o.data.splines[0];M=o.matrix_world;pts=[];rad=[];tilt=[]
     if not k.use_cyclic_u:raise ValueError('Close the road into a loop. Select it, press Tab, then Alt + C.')
     if k.type=='BEZIER':
         q=k.bezier_points
@@ -129,7 +136,75 @@ def curve_line(o,closed=True):
     elif k.type=='POLY':
         for p in k.points:pts.append((M@p.co.to_3d())[:]);rad.append(p.radius);tilt.append(p.tilt)
     else:raise ValueError('Set the road curve to Bezier')
-    return Line(pts,rad,tilt)
+    return pts,rad,tilt
+
+# ---------------------------------------------------------------- road sections lifted from a course
+def sections(root):
+    """Placed road sections: the object, its data and its centre line on the map."""
+    out=[]
+    for o in root.all_objects:
+        if o.get('sf_key')!='piece' or 'sf_section' not in o:continue
+        d=json.loads(o['sf_section']);M=o.matrix_world
+        out.append(dict(o=o,d=d,C=np.array([(M@Vector(p))[:] for p in d['centre']])))
+    return out
+def smooth(t):t=min(1.,max(0.,t));return t*t*(3-2*t)
+BLEND=25        # road on each side of a section that leans towards its ends
+def road_line(root,road):
+    """The road curve, bent into every placed section so that it runs along the section's own centre line."""
+    pts,rad,tilt=curve_points(road);secs=sections(root)
+    if not secs:return Line(pts,rad,tilt)
+    P=np.array(pts,float);R=np.array(rad,float);K=np.array(tilt,float);lock=np.zeros(len(P),bool);width=road.sf_bit.width
+    for sec in secs:
+        C=sec['C'];n=len(P);name=sec['o'].name
+        def near(q):e=np.hypot(*(P[:,:2]-q[:2]).T)+.3*np.abs(P[:,2]-q[2]);e[lock]=1e9;return e
+        e0=near(C[0]);i0=int(e0.argmin())
+        # The end is looked for ahead of the start only: a section that curls more than the road around it
+        # can end beside a part of the road that comes before it.
+        ahead_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(np.roll(P,-i0,0)[:,:2],axis=0),axis=1))];long_=np.linalg.norm(np.diff(C[:,:2],axis=0),axis=1).sum()
+        e1=np.roll(near(C[-1]),-i0);e1[(ahead_<.2*long_)|(ahead_>2.5*long_+60)]=1e9;i1=(int(e1.argmin())+i0)%n
+        if min(e0[i0],e1[(i1-i0)%n])>60:raise ValueError(f'The road line is far from {name}. Move the section onto the road, or the road to it')
+        ahead=P[(i0+3)%n]-P[(i0-3)%n];own=C[min(5,len(C)-1)]-C[0]
+        if ahead[:2]@own[:2]<0:raise ValueError(f'{name} faces against the road. Select it and press R, Z, 180, Enter')
+        k=(i1-i0)%n
+        if k>.8*n or k<2:raise ValueError(f'{name} is longer than the road around it. Make the road line longer')
+        P,R,K,lock=[np.roll(a,-i0,0) for a in (P,R,K,lock)]
+        if lock[:k+1].any():raise ValueError(f'{name} overlaps another section')
+        h=sec['d']['halves'];r0,r1=sum(h[0])/width,sum(h[1])/width;f=np.linspace(0,1,len(C))
+        O,RO,KO,LO=P[k+1:].copy(),R[k+1:].copy(),K[k+1:].copy(),lock[k+1:]
+        if len(O)>1:
+            step=np.r_[0,np.cumsum(np.linalg.norm(np.diff(np.r_[C[-1:],O,C[:1]],axis=0)[:,:2],axis=1))]
+            after=step[1:-1];before=step[-1]-step[1:-1]
+            back=C[-1]-C[max(0,len(C)-6)];back/=max(1e-6,np.hypot(*back[:2]));fore=C[min(5,len(C)-1)]-C[0];fore/=max(1e-6,np.hypot(*fore[:2]))
+            # Heights take longer to meet than places: about 8 units of road per unit of height.
+            room=step[-1]/2.2;far1=min(room,max(BLEND,8*abs(O[0][2]-C[-1][2])));far0=min(room,max(BLEND,8*abs(O[-1][2]-C[0][2])))
+            # The farther the road runs beside the section's own line, the longer it takes to swing onto it:
+            # about 5 units of road per unit to the side, up to 50. A short swing kinked the road and riders stuck there.
+            def aside(base,d,dist):
+                near_=dist<2*BLEND
+                return float(np.abs((O[near_,:2]-base[:2])@np.array([-d[1],d[0]])).max()) if near_.any() else 0
+            b1=min(room,2*BLEND,max(BLEND,5*aside(C[-1],back,after)));b0=min(room,2*BLEND,max(BLEND,5*aside(C[0],fore,before)))
+            for j in range(len(O)):
+                if LO[j]:continue
+                w1,w0=smooth(1-after[j]/b1),smooth(1-before[j]/b0);s_=w0+w1
+                if s_>1:w0,w1=w0/s_,w1/s_
+                z1,z0=smooth(1-after[j]/far1),smooth(1-before[j]/far0);s_=z0+z1
+                if s_>1:z0,z1=z0/s_,z1/s_
+                z=O[j][2]*(1-z0-z1)+C[-1][2]*z1+C[0][2]*z0
+                O[j]=O[j]*(1-w0-w1)+(C[-1]+back*after[j])*w1+(C[0]-fore*before[j])*w0;O[j][2]=z
+                RO[j]=RO[j]*(1-w0-w1)+r1*w1+r0*w0;KO[j]*=1-w0-w1
+        P=np.r_[C,O];R=np.r_[r0+(r1-r0)*f,RO];K=np.r_[np.zeros(len(C)),KO];lock=np.r_[np.ones(len(C),bool),LO]
+    return Line(P,R,K)
+def cuts(line,secs):
+    """Where the sections lie along the road: start, length, end, trail half widths at both ends."""
+    out=[]
+    for sec in secs:
+        a,b=line.find(sec['C'][0],.3)[0],line.find(sec['C'][-1],.3)[0];h=sec['d']['halves']
+        out.append(dict(s=a,end=b,length=(b-a)%line.total,h0=h[0],h1=h[1],sec=sec))
+    return out
+def surface(o,rideable=False):
+    """Find the snow of a placed section above or below a point, or only the snow sleds ride on."""
+    M=o.matrix_world;g=o.data.attributes[remodel.GROUND].data
+    return remodel.Ground([M@v.co for v in o.data.vertices],[tuple(p.vertices) for p in o.data.polygons if not rideable or g[p.index].value==1])
 
 # ---------------------------------------------------------------- shape
 # Beyond the rideable edge: four (distance, height) points per style.
@@ -139,14 +214,18 @@ SHADE=dict(high=(1,1,.94,.8,.92,1.04),ice=(.96,.9,.8,.7,.82,1.04),low=(1,1,.97,.
 
 class Shape:
     """Everything the pieces do to the plain road."""
-    def __init__(self,line,width,bits,style,grain=6):
-        self.line=line;self.grain=grain;self.narrow=width<=8      # the groomed trail fills a narrow road, which saves a strip of faces
+    def __init__(self,line,width,bits,style,grain=6,cuts=()):
+        self.line=line;self.cuts=list(cuts);self.grain=grain;self.narrow=width<=8      # the groomed trail fills a narrow road, which saves a strip of faces
         self.half=width/2;self.style=style;T=line.total
         self.bits=[];self.hard=[]
         for b,s in bits:
             q=dict(kind=b.kind,s=s,length=max(.5,b.length),height=b.height,gap=b.gap if b.kind=='jump' else 0,depth=b.depth,side=b.side,style=b.style,amount=b.amount);self.bits.append(q)
         self.start=next((b['s'] for b in self.bits if b['kind']=='start'),0.)
         self.mouths=[]       # where shortcuts meet the road: middle, half length, side, hidden
+    def cut(self,s,margin=0.):
+        """The section this place lies in, if any."""
+        T=self.line.total
+        return next((c for c in self.cuts if (s-c['s']+margin)%T<=c['length']+2*margin),None)
     def mouth(self,s,j,slack=.12):
         return next((m for m in self.mouths if m['j']==j and abs(self.rel(s,m))<=m['half']+slack),None)
     def rel(self,s,b):
@@ -174,6 +253,14 @@ class Shape:
                 t=min(1,max(0,(34-u)/14));t=t*t*(3-2*t);out=[q+max(0,6.4-q)*t for q in out]
             if b['kind']=='split':
                 t=min(1,max(0,(L/2+7-u)/7));t=t*t*(3-2*t);out=[q+max(0,6.6-q)*t for q in out]
+        T=self.line.total
+        for c in self.cuts:
+            # A section keeps its own width, and the road around it grows or shrinks to meet it.
+            u=(s-c['s'])%T
+            if u<=c['length']:f=u/max(c['length'],1e-6);return [a*(1-f)+b*f for a,b in zip(c['h0'],c['h1'])]
+            for gap,h in ((u-c['length'],c['h1']),(T-u,c['h0'])):
+                t=smooth(1-gap/16)
+                if t>0:out=[q*(1-t)+v*t for q,v in zip(out,h)]
         for b in self.of('pinch'):
             u=abs(self.rel(s,b));L=b['length'];t=min(1,max(0,(L/2+3-u)/5));t=t*t*(3-2*t)
             for j,side in enumerate(('left','right')):
@@ -222,10 +309,15 @@ class Shape:
         for q,r in out:
             if keep and r==1 and q-keep[-1]<.8:continue
             keep.append(q)
+        # Sections end on a station of their own and need none inside.
+        for c in self.cuts:keep=[q for q in keep if (q-c['s']+.8)%T>c['length']+1.6]
+        if self.cuts:keep=sorted(keep+[q%T for c in self.cuts for q in (c['s'],c['end'])])
         if not keep:keep=[0.]
         full=[]
         for a,b in zip(keep,[*keep[1:],keep[0]+T]):
             if b-a<=2*eps+.01:full.append(a);continue
+            inside=self.cut((a+b)/2)
+            if inside and abs((a-inside['s']+T/2)%T-T/2)<.02:full.append(a);continue
             c=max(1,math.ceil((b-a)/self.grain-.1));full+=[a+(b-a)*i/c for i in range(c)]
         return np.array(sorted(q%T for q in full))
 
@@ -296,7 +388,7 @@ class Way:
             a,b=rows[i],rows[i+1];mid=L.spot((q[i]+q[i+1])/2,0,4);mid[2]+=self.height((q[i]+q[i+1])/2)-L.at('z',(q[i]+q[i+1])/2)
             for sg in (1,-1):
                 k=(a[0],b[0],b[sg],a[sg])
-                if not covered(k,True):M.face(k,sets['trail'][0 if sg>0 else 1],(0,0,1),1,0,turned=turned,split=i&1,floor=True)
+                if not covered(k,True):M.face(k,sets['trail'][0 if sg>0 else 1],(0,0,1),1,0,turned=turned,split=i&1,floor=True,span=halfspan(sets,0 if sg>0 else 1))
                 for e,(name,ground,grip) in enumerate(side):
                     k=(a[sg*(e+1)],b[sg*(e+1)],b[sg*(e+2)],a[sg*(e+2)])
                     if not covered(k,False):M.face(k,tex(name,i*sg),(0,0,1) if not e else mid-np.mean([M.V[t] for t in k],0),ground,grip,split=i&1)
@@ -311,9 +403,10 @@ class Maker:
         self.V=[];self.tint=[];self.F=[];self.tex=[];self.uv=[];self.ground=[];self.grip=[];self.src=[];self.like=like;self.seen={}
     def vert(self,p,tint=1.):
         self.V.append(tuple(map(float,p)));self.tint.append(tint);return len(self.V)-1
-    def face(self,k,tex,toward,ground=0,grip=0,turned=False,split=0,floor=False):
-        """Four corners, bottom left, bottom right, top right, top left. Drawn towards `toward`."""
-        q=[(0,0),(1,0),(1,1),(0,1)]
+    def face(self,k,tex,toward,ground=0,grip=0,turned=False,split=0,floor=False,span=(0,1)):
+        """Four corners, bottom left, bottom right, top right, top left. Drawn towards `toward`.
+        `span` is the part of the picture from bottom to top: half a trail picture for half the trail."""
+        q=[(x,span[0]+(span[1]-span[0])*y) for x,y in ((0,0),(1,0),(1,1),(0,1))]
         if not floor:
             # Pictures of the game have their top at V 0, and read from left to right for whoever looks at
             # the wall. Trees and neighbouring pictures give it away when they are upside down or mirrored.
@@ -336,6 +429,79 @@ class Maker:
             if at not in self.seen:self.seen[at]=self.vert(a,b)
             return self.seen[at]
         self.face([corner(a,b) for a,b in zip(p,t)],tex,toward,**k)
+
+SEAM=16         # road behind a section end that bends towards its height
+ZIP=1.2         # gap between the road and a section, closed by a strip that meets every point of the section's cut
+def seams(shape,M,ST,rows,centre):
+    """Where the road meets a section, its banks reach out to the section's cut edge and its points sit on the
+    section's own snow, cut straight across. Both fade out over SEAM units of road."""
+    L=shape.line;T=L.total
+    for c in shape.cuts:
+        ground=surface(c['sec']['o']);ride=surface(c['sec']['o'],True)
+        for at,inward in ((c['s'],1),(c['end'],-1)):
+            i=int(np.abs((ST-at+T/2)%T-T/2).argmin());f=np.array([math.cos(L.heading(at)),math.sin(L.heading(at)),0.]);n=L.side(at)
+            reach=c['sec']['d']['edges'][0 if inward>0 else 1];Wm=c['sec']['o'].matrix_world
+            at_,dir_=c['sec']['d']['planes'][0 if inward>0 else 1];cp=np.array(Wm@Vector(at_));cn=np.array(Wm.to_3x3()@Vector(dir_))
+            near=[]
+            for r in range(len(ST)):
+                gap=((at-ST[r]) if inward>0 else (ST[r]-at))%T
+                if gap<SEAM:near.append((r,smooth(1-gap/SEAM)))
+            # The last row lies on the section's cut, which may face a little differently from the road.
+            # The rows behind it shift as far, less and less.
+            # It stops ZIP short of the cut, and a strip of faces closes the gap point for point.
+            shift={q:((cp-cn*ZIP-np.array(M.V[v]))@cn)/(f@cn) for q,v in enumerate(rows[i][0]) if v is not None}
+            for r,t in near:
+                g=np.array([math.cos(L.heading(ST[r])),math.sin(L.heading(ST[r])),0.]);done=set()
+                for q,v in enumerate(rows[r][0]):
+                    if v is None or v in done or q not in shift:continue
+                    done.add(v);M.V[v]=tuple(np.array(M.V[v])+g*shift[q]*t)
+            # Banks wider or narrower than the section's snow lean in or out to its edge.
+            for r,t in near:
+                row=rows[r][0];m=L.side(ST[r]);w=shape.halves(ST[r])
+                for j,sg in ((0,1),(1,-1)):
+                    out=[row[8+sg*(q+3)] for q in range(2,6) if row[8+sg*(q+3)] is not None]
+                    if not out:continue
+                    d=[float((np.array(M.V[v])-centre[r])@(m*sg)) for v in out];far=max(d)
+                    if far<=w[j]+.1:continue
+                    k=(reach[j]-w[j])/(far-w[j])
+                    for v,x in zip(out,d):
+                        if x<=w[j]:continue
+                        move=(w[j]+(x-w[j])*k-x)*t;M.V[v]=tuple(np.array(M.V[v])+m*sg*move)
+            row=rows[i][0];got={}
+            for q,v in enumerate(row):
+                if v is None or q in got:continue
+                # The trail meets the section's rideable snow only: on a narrow trail between ice walls a point
+                # just off the middle found the wall and raised the road 8 units into a step.
+                p=np.array(M.V[v]);d=float((p-centre[i])@n);trail=abs(d)<=max(shape.halves(at))+1
+                z=(ride if trail else ground).near(Vector(p+cn*(ZIP+.3)))
+                got[q]=(d,None if z is None else z-p[2])
+            hits=[(d,dz) for d,dz in got.values() if dz is not None]
+            if not hits:continue
+            delta={q:dz if dz is not None else min(hits,key=lambda h:abs(h[0]-d))[1] for q,(d,dz) in got.items()}
+            for r,t in near:
+                done=set()
+                for q,v in enumerate(rows[r][0]):
+                    if v is None or v in done or q not in delta:continue
+                    done.add(v);x,y,z=M.V[v];M.V[v]=(x,y,z+delta[q]*t)
+            # The strip: the road's last row and the section's own points on its cut, joined in order across.
+            So=c['sec']['o'];Sw=So.matrix_world;side=np.array([-cn[1],cn[0],0.])
+            rim=sorted({tuple(np.round((Sw@v.co)[:],4)) for v in So.data.vertices if abs((np.array((Sw@v.co)[:])-cp)@cn)<.02 and np.linalg.norm(np.array((Sw@v.co)[:])-cp)<40},key=lambda p:np.array(p)@side)
+            A=sorted({v for v in rows[i][0] if v is not None},key=lambda v:np.array(M.V[v])@side);B=[M.vert(p,1.) for p in rim]
+            if len(A)<2 or len(B)<2:continue
+            la=lambda v:float(np.array(M.V[v])@side);a=b=0
+            while a<len(A)-1 or b<len(B)-1:
+                if b==len(B)-1 or (a<len(A)-1 and la(A[a+1])<=la(B[b+1])):k=(A[a],A[a+1],B[b]);a+=1
+                else:k=(A[a],B[b+1],B[b]);b+=1
+                P=np.array([M.V[q] for q in k]);up=abs(np.cross(P[1]-P[0],P[2]-P[0])[2])>.25*np.linalg.norm(np.cross(P[1]-P[0],P[2]-P[0]))
+                M.face((*k,k[2]),'SN01',(0,0,1),1 if up else 0,0,floor=True)
+
+def halfspan(sets,j):
+    """Which part of the trail picture runs from the middle of the trail to its edge. Where both halves of the
+    trail have the same picture, it is one whole trail, faded at both edges (HP01 on Hard Pack): each half takes
+    its half of it, or the trail shows two sets of tracks. A pair of pictures (HP01 and HP02 on Glacial Grind)
+    is a left and a right half, one each."""
+    if sets['trail'][0]!=sets['trail'][1]:return (0,1)
+    return (.5,0) if j==0 else (.5,1)
 
 def strips(style):
     """(texture set, rideable, grip) of the six quads from the middle outwards."""
@@ -403,7 +569,10 @@ def make(shape,sets,like,turned,sea,level,ways=(),seed=7):
                 row[8+sg*(q+3)]=M.vert(centre[i]+n*sg*dd+[0,0,hh+tilt+lift],SHADE[style][q])
             if shape.narrow:row[8+sg*3]=row[8+sg*4]
         rows.append((row,styles))
+    seams(shape,M,ST,rows,centre)
+    gone=[bool(shape.cut((s+((ST[(i+1)%NS]-s)%T)/2)%T,-.01)) for i,s in enumerate(ST)]      # the stretch to the next station lies in a section
     for i in range(NS):
+        if gone[i]:continue
         a,b=rows[i],rows[(i+1)%NS];s=ST[i];length=(ST[(i+1)%NS]-s)%T;sharp=length<.2
         mid=(centre[i]+centre[(i+1)%NS])/2+[0,0,max(rise[i],rise[(i+1)%NS])+3]
         step=rise[(i+1)%NS]-rise[i];flat=np.array([math.cos(L.heading(s)),math.sin(L.heading(s)),0.])
@@ -435,7 +604,7 @@ def make(shape,sets,like,turned,sea,level,ways=(),seed=7):
                 view=UP if q<3 and style!='cave' else (mid-here if q>2 or style=='cave' else UP)
                 if q==5 and style in ('high','ice','open','low'):view=UP
                 if q>3 and style=='ledge':view=L.side(s)*sg       # only the sea sees these; from the road they would glitter through the snow
-                if name=='trail':M.face(k,sets['trail'][j],view,ground,grip,turned=turned,split=i&1,floor=True)
+                if name=='trail':M.face(k,sets['trail'][j],view,ground,grip,turned=turned,split=i&1,floor=True,span=halfspan(sets,j))
                 else:M.face(k,tex(name,i if j==0 else -i),view,ground,grip,split=i&1)
     for w in ways:w.build(M,tex,sets,turned,notes,ST,profile)
     # ---- cave mouths: a ragged wall of ice around each opening
@@ -478,7 +647,7 @@ def make(shape,sets,like,turned,sea,level,ways=(),seed=7):
     seen=[np.hypot(*(view-centre[i][:2]).T).min()<FAR for i in range(NS)]
     for i in range(NS):
         o=(i+1)%NS;s=ST[i]
-        if (ST[o]-s)%T<.2:continue
+        if (ST[o]-s)%T<.2 or gone[i]:continue
         for j in (0,1):
             sg=1 if j==0 else -1;out=L.side(s)*sg
             p,q=edge(i,j),edge(o,j)
@@ -564,6 +733,9 @@ def grooves(old,name,lane):
     return votes>0
 
 # ---------------------------------------------------------------- into the scene
+def home(root):
+    """The group where placed landmarks and sections go: Road, not the libraries (names may end in .001)."""
+    return next((g for g in root.children if re.fullmatch(r'Road(\.\d+)?',g.name)),root)
 def tagged(root,key):return [o for o in root.all_objects if o.get('sf_key')==key]
 def track(root):return next(iter(tagged(root,'road')),None)
 def lane_line(root):
@@ -594,7 +766,7 @@ def begin(c,s):
 def add(c,s,kind,at):
     road=track(s.root)
     if not road:raise ValueError('Press Start a road first')
-    line=curve_line(road);q=line.find(at)[0]
+    line=road_line(s.root,road);q=line.find(at)[0]
     if kind=='path':return shortcut(road,line,q,at)
     if kind=='start' and any(o.sf_bit.kind=='start' for o in tagged(s.root,'bit')):raise ValueError('The road already has a start line. Move that one.')
     o=bpy.data.objects.new(KINDS[kind],None);road.users_collection[0].objects.link(o)
@@ -633,7 +805,7 @@ def lift(c,s):
     for k in list(new.keys()):
         if k.startswith('sf_') and k!='sf_bit':del new[k]
     new['sf_key']='piece';new.matrix_world=Matrix.Translation(base);new.hide_viewport=new.hide_render=False
-    next((g for g in s.root.children if g.name.startswith('Road')),s.root).objects.link(new)
+    home(s.root).objects.link(new)
     bpy.ops.object.select_all(action='DESELECT');new.hide_set(False);new.select_set(True);c.view_layer.objects.active=new
     return new
 
@@ -644,6 +816,7 @@ def collect(c,s):
     Copies that look alike are kept once."""
     root=s.root;src=next(iter(tagged(root,'oldsnow')),None) or tools.terrain(root);me=src.data
     for o in tagged(root,'asset'):
+        if 'sf_section' in o or course_of(o)!=json.loads(root['sf_request'])['id']:continue      # sections and other courses' pieces stay
         gone=o.data;bpy.data.objects.remove(o)
         if not gone.users:bpy.data.meshes.remove(gone)
     slot=json.loads(root['sf_request'])['id'];have={m['sf_texture'] for m in me.materials if m and m.get('sf_texture')}
@@ -742,7 +915,7 @@ def collect(c,s):
         w=float(hi[0]-lo[0])
         if x+w>V[:,0].max():x=float(V[:,0].min());y+=row+12;row=0
         o=cut(src,faces,root,group,f'Landmark {number} · {main_tex}' + (f' (×{seen[sig]})' if seen[sig]>1 else ''))
-        o['sf_key']='asset';o['sf_home']=list(o.location);o.location=(x+w/2,y+(hi[1]-lo[1])/2,0);x+=w+12;row=max(row,float(hi[1]-lo[1]));out.append(o)
+        o['sf_key']='asset';o['sf_slot']=slot;o['sf_home']=list(o.location);o.location=(x+w/2,y+(hi[1]-lo[1])/2,0);x+=w+12;row=max(row,float(hi[1]-lo[1]));out.append(o)
     if not out:raise ValueError('Found no landmarks on this course')
     return out
 KEYS_OF=dict(FLOAT='value',INT='value',INT8='value',BOOLEAN='value',FLOAT_VECTOR='vector',FLOAT2='vector',FLOAT_COLOR='color',BYTE_COLOR='color',INT32_2D='value')
@@ -780,12 +953,246 @@ def place(c,s):
     """A copy of the chosen library landmark, standing on the snow at the 3D cursor."""
     o=c.active_object
     if not o or o.get('sf_key')!='asset':raise ValueError('Click a landmark in the library first')
-    new=o.copy();new.data=o.data.copy();new['sf_key']='piece';new.name=o.name.split(' · ')[0];del new['sf_home']
-    at=c.scene.cursor.location.copy();field=tools.terrain(s.root);M=field.matrix_world
+    new=o.copy();new.data=o.data.copy();new['sf_key']='piece';new.name=o.name.split(' · ')[0];new.pop('sf_home',None)
+    at=c.scene.cursor.location.copy()
+    if 'sf_section' in o:
+        # On the road where it passes nearest the cursor, turned along it. Build road bends the road to fit.
+        road=track(s.root)
+        if road:
+            line=road_line(s.root,road);q=line.find(np.array(at[:]))[0];C=np.array(json.loads(o['sf_section'])['centre']);ch=C[-1,:2]-C[0,:2];L=float(np.hypot(*ch))
+            # Turned so that both ends lie on the road: its far end where the road is as far from the start.
+            turn=line.heading(q)
+            if L>10:
+                u=next((u for u in np.arange(q,q+3*len(C),.5) if np.hypot(*(line.spot(u)-line.spot(q))[:2])>=L),None)
+                if u is not None:
+                    e=line.spot(u)-line.spot(q);t_=math.atan2(e[1],e[0])-math.atan2(ch[1],ch[0]);own=C[min(5,len(C)-1),:2]-C[0,:2]
+                    # A curl would come out facing backwards: then it follows the road's heading, and the road must be drawn around it.
+                    if math.cos(t_+math.atan2(own[1],own[0])-line.heading(q))>.3:turn=t_
+            new.location=line.spot(q);new.rotation_euler=(0,0,turn)
+        else:new.location=at;new.rotation_euler=(0,0,0)
+        new.lock_scale=(True,)*3;new.lock_rotation=(True,True,False)
+        if course_of(o) not in (None,json.loads(s.root['sf_request'])['id']):new['sf_swapped']=borrow(s.root,new,course_of(o))
+        home(s.root).objects.link(new)
+        return new
+    if course_of(o) not in (None,json.loads(s.root['sf_request'])['id']):new['sf_swapped']=borrow(s.root,new,course_of(o))
+    field=tools.terrain(s.root);M=field.matrix_world
     ground=remodel.Ground([M@v.co for v in field.data.vertices],[tuple(p.vertices) for p,g in zip(field.data.polygons,field.data.attributes[remodel.GROUND].data) if g.value==1])
     z=ground.near(at);new.location=(at.x,at.y,at.z if z is None else z)
-    next((g for g in s.root.children if g.name.startswith('Road')),s.root).objects.link(new)
+    home(s.root).objects.link(new)
     return new
+
+LENGTH=60
+REACH=10        # bank kept beside the trail of a lifted section
+SPLIT=30        # lanes this far apart are two trails
+OWN=10          # one lane this far from the other three rides a path of its own
+def original_lanes(root):
+    """The course's own AI lanes as imported: points and flags."""
+    from . import run,xyz
+    items={i['key']:i for i in json.loads(run(**json.loads(root['sf_request'])))['items']}
+    return [([xyz(p)[:] for p in items['lane%d'%j]['points']],items['lane%d'%j].get('flags')) for j in range(4)]
+def lift_section(c,s):
+    """Copy the course's own road from the 3D cursor onward, banks and all, into the library."""
+    root=s.root;field=tools.terrain(root);src=next(iter(tagged(root,'oldsnow')),None) or field
+    if src is field and remodel.changed(field):raise ValueError('This snow was remodelled. Import the course again to lift its road')
+    slot=json.loads(root['sf_request'])['id'];long=float(s.stretch)
+    lanes_=original_lanes(root);A=np.array([p for p,_ in lanes_])
+    # The route is the middle of the lanes that ride together: one lane may take a path of its own.
+    far=np.array([[np.linalg.norm(A[j,k]-np.delete(A[:,k],j,0).mean(0)) for k in range(A.shape[1])] for j in range(4)])
+    P=np.array([np.delete(A[:,k],far[:,k].argmax(),0).mean(0) for k in range(A.shape[1])]);route=Line(P);T=route.total
+    if long>T-30:raise ValueError('That is nearly the whole course. Choose a shorter length')
+    me=src.data;M=src.matrix_world;V=np.array([(M@v.co)[:] for v in me.vertices])
+    flag=np.zeros(len(me.polygons),np.int32);me.attributes[remodel.GROUND].data.foreach_get('value',flag)
+    ride=remodel.Ground([Vector(p) for p in V],[tuple(p.vertices) for p,g in zip(me.polygons,flag) if g==1])
+    at=c.scene.cursor.location;s0=route.find(np.array(at[:]))[0];s1=s0+long
+    def floor(q,d=0.):
+        p=route.spot(q,d);z=ride.near(Vector(p));return float(p[2]-.5) if z is None else z
+    def halves(q):
+        """Rideable width to the left and right: ground that carries on without a step."""
+        out=[]
+        for sg in (1,-1):
+            last=floor(q);w=1.
+            for d in np.arange(.5,30,.5):
+                p=route.spot(q,sg*d);z=ride.near(Vector((p[0],p[1],last+.3)))
+                if z is None or abs(z-last)>.6:break
+                last=z;w=float(d)
+            out.append(w)
+        return out
+    # A lane on a path of its own that leaves and rejoins the others inside the stretch, like the side path
+    # beside Hard Pack's first jump, keeps its path and the snow under it. One that runs through either end
+    # (lane 1 on much of Glacial Grind, Pine Valley's lane 2) follows the other three: their middle is the route.
+    U=np.array([(route.find(P[k],.3)[0]-s0)%T for k in range(len(P))]);inn=[k for k in np.argsort(U) if U[k]<long]
+    for j in range(4):
+        run=[]
+        for k in inn+[None]:
+            if k is not None and far[j,k]>OWN and int(far[:,k].argmax())==j:run.append(k);continue
+            if run and (run[0]==inn[0] or k is None):      # it runs through an end
+                for r in run:A[j,r]=P[r]
+            run=[]
+    stations=np.linspace(s0,s1,max(3,int(long/8)+1));wide=[halves(q) for q in stations]
+    # Where the riders spread out, over a jump or across a wide field, the kept snow follows the lane farthest out.
+    # The trail measured sideways stops at the first step, so over a gap it is almost nothing.
+    B=A.copy()      # outside the stretch a lone lane counts as on the route too
+    for k in set(range(len(P)))-set(inn):
+        if far[:,k].max()>OWN:B[int(far[:,k].argmax()),k]=P[k]
+    spots=[((route.find(P[k],.3)[0]-s0)%T,[route.find(B[j,k],.3)[1] for j in range(4)]) for k in range(len(P))]
+    if any(-20<(u if u<T/2 else u-T)<long+20 and max(map(abs,d))>SPLIT and not (0<u<long) for u,d in spots):
+        raise ValueError('The riders split up on this stretch. Lift a stretch where all four ride the same trail')
+    def spread(u,sg):return max([x*sg for v,d in spots if abs((v-u+T/2)%T-T/2)<20 for x in d],default=0.)
+    # Faces along the stretch, near its height, within the trail and its banks.
+    middle=route.spot(s0+long/2);start=np.empty(len(me.polygons),np.int32);me.polygons.foreach_get('loop_start',start)
+    total=np.empty(len(me.polygons),np.int32);me.polygons.foreach_get('loop_total',total);corner=np.empty(len(me.loops),np.int32);me.loops.foreach_get('vertex_index',corner)
+    mids=np.array([V[corner[a:a+k]].mean(0) for a,k in zip(start,total)]);near=np.flatnonzero(np.hypot(*(mids[:,:2]-middle[:2]).T)<long/2+40)
+    picked=[]
+    for f in near:
+        # Big faces reach well past their middle: take a margin, the cut below trims them.
+        q,d=route.find(mids[f],1.);u=(q-s0+12)%T
+        if u>long+24:continue
+        w=max(np.interp(min(long,max(0,u-12)),stations-s0,[h[0 if d>0 else 1] for h in wide]),spread(u-12,1 if d>0 else -1))+REACH
+        if abs(d)<w and -8<mids[f][2]-route.at('z',q)<16:picked.append(int(f))
+    # Snow along every lane kept inside the stretch, measured from the lane itself: inside a bend a side path
+    # can lie nearer another part of the route than its own.
+    segs=[(A[j,a],A[j,b]) for j in range(4) for a,b in zip(inn,inn[1:])]
+    if segs:
+        S0=np.array([a for a,_ in segs]);S1=np.array([b for _,b in segs]);got=set(picked)
+        for f in near:
+            if f in got:continue
+            m=mids[f];dv=S1-S0;t=np.clip(((m-S0)[:,:2]*dv[:,:2]).sum(1)/np.maximum((dv[:,:2]**2).sum(1),1e-9),0,1)
+            c=S0+dv*t[:,None];i=int(np.hypot(*(c-m)[:,:2].T).argmin())
+            if np.hypot(*(c[i]-m)[:2])<REACH+4 and -8<m[2]-c[i][2]<16:picked.append(int(f))
+    if len(picked)<20:raise ValueError('Found too little snow here. Put the 3D cursor on the trail (Shift + right-click)')
+    from . import collection
+    group=next((g for g in root.children if g.name.startswith('Road sections')),None) or collection('Road sections',root)
+    number=len([o for o in tagged(root,'asset') if 'sf_section' in o])+1
+    o=cut(src,picked,root,group,f'Section {number} · {round(long)} long')
+    # Its own frame: the start of the centre line, facing along it.
+    h0=route.heading(s0);base=Matrix.Translation(Vector((*route.spot(s0)[:2],floor(s0))))@Matrix.Rotation(h0,4,'Z');inv=base.inverted()
+    o.data.transform(inv@o.matrix_world);o.matrix_world=Matrix.Identity(4)
+    b=bmesh.new();b.from_mesh(o.data)
+    ends=[];planes=[]      # the cuts: a point and the direction into the section
+    for q,keep in ((s0,1),(s1,-1)):
+        # Straight across, only near that end: a section that bends back on itself is not cut twice.
+        p=inv@Vector((*route.spot(q)[:2],floor(q)));t=route.heading(q)-h0;n=Vector((math.cos(t),math.sin(t),0))*keep
+        faces=[f for f in b.faces if (f.calc_center_median()-p).length<40];verts={v for f in faces for v in f.verts};edges={e for f in faces for e in f.edges}
+        bmesh.ops.bisect_plane(b,geom=[*verts,*edges,*faces],plane_co=p,plane_no=n,clear_inner=True)
+        left=Vector((-n.y,n.x,0))*keep;on=[(v.co-p).dot(left) for v in b.verts if abs((v.co-p).dot(n))<.02 and (v.co-p).length<40]
+        ends.append([round(max(max(on,default=1),1),2),round(max(-min(on,default=-1),1),2)]);planes.append([[round(x,4) for x in p],[round(x,5) for x in n]])
+    bmesh.ops.delete(b,geom=[v for v in b.verts if not v.link_faces],context='VERTS')
+    b.to_mesh(o.data);b.free();o.data.update()
+    # Some original snow carries no ground of its own: the course's ground map there came from snow it never draws.
+    # Away from home that leaves holes, so every face flatter than about 45 degrees carries sleds.
+    g=o.data.attributes[remodel.GROUND].data;fixed=0
+    for p in o.data.polygons:
+        if g[p.index].value!=1 and abs(p.normal.z)>.7:g[p.index].value=1;fixed+=1
+    lo=lambda p:(inv@Vector(p))[:]
+    # Wipeout boxes over the kept snow: on Glacial Grind every water face lies in one. Without them the water
+    # of a section is a floor that riders land on and cannot leave.
+    pits=[]
+    kept=np.array([(base@v.co)[:] for v in o.data.vertices]);klo,khi=kept.min(0),kept.max(0)
+    for z in root.all_objects:
+        if not (z.get('sf_flag',0)&2) or not str(z.get('sf_key','')).startswith('zone'):continue
+        a=np.array(z.location)-np.abs(z.scale);b=np.array(z.location)+np.abs(z.scale)
+        a[:2]=np.maximum(a[:2],klo[:2]);b[:2]=np.minimum(b[:2],khi[:2])
+        if (b[:2]-a[:2]).min()<.5 or b[2]<klo[2]-5 or a[2]>khi[2]+5:continue
+        # Only where snow of the section lies inside it.
+        if not any((a<=q).all() and (q<=b).all() for q in kept):continue
+        pits.append([[round(float(x),3) for x in lo((x,y,a[2]))] for x,y in ((a[0],a[1]),(b[0],a[1]),(b[0],b[1]),(a[0],b[1]))]+[[0,0,round(float(b[2]-a[2]),3)]])
+    # Lane points of all four lanes inside both cuts: on a bend a lane far out can pass an end before the others.
+    inside=lambda q:all((Vector(lo(q))-Vector(p)).dot(Vector(n))>.5 for p,n in planes)
+    ks=[k for k in range(len(P)) if .5<(route.find(P[k],.3)[0]-s0)%T<long-.5 and all(inside(A[j,k]) for j in range(4))];ks.sort(key=lambda k:(route.find(P[k],.3)[0]-s0)%T)
+    data=dict(slot=slot,length=long,centre=[[round(x,3) for x in lo((*route.spot(q)[:2],floor(q)))] for q in np.arange(s0,s1+.01,1.)],
+              halves=[[round(max(x,4.),2) for x in wide[0]],[round(max(x,4.),2) for x in wide[-1]]],edges=ends,planes=planes,      # an end on a ramp or over a gap measures almost nothing
+              lanes=[[[round(x,3) for x in lo(A[j,k])] for k in ks] for j in range(4)],
+              flags=[[lanes_[j][1][k] for k in ks] if lanes_[j][1] else None for j in range(4)],pits=pits)
+    o['sf_key']='asset';o['sf_section']=json.dumps(data)
+    # In a row above the map, like the landmark library.
+    # Below the map, since the landmark library fills the space above it.
+    o['sf_home']=list(base.translation)
+    o.matrix_world=Matrix.Translation(Vector((float(V[:,0].min())+(number-1)*(long+25),float(V[:,1].min())-50,0)))
+    o.lock_scale=(True,)*3
+    return o
+def course_of(o):
+    """The course a library piece was taken from: the imported track it belongs to."""
+    if 'sf_section' in o:return json.loads(o['sf_section'])['slot']
+    if 'sf_slot' in o:return o['sf_slot']
+    home=next((c for c in bpy.data.collections if 'sf_request' in c and o.name in c.all_objects),None)
+    return json.loads(home['sf_request'])['id'] if home else None
+def others(root):
+    """Library pieces of the other imported tracks, by track."""
+    out={}
+    for c in bpy.data.collections:
+        if c is root or 'sf_request' not in c:continue
+        mine=[o for o in c.all_objects if o.get('sf_key')=='asset' and course_of(o)==json.loads(c['sf_request'])['id']]
+        if mine:out[c]=mine
+    return out
+def bring(c,s):
+    """Copies of the other tracks' libraries in rows below this map, to place from like this track's own.
+    Other tracks are hidden while this one is active, so their own pieces cannot be clicked."""
+    from . import collection
+    root=s.root;found=others(root)
+    if not found:raise ValueError('Import another course and press Collect landmarks or Lift road section there first')
+    for g in [g for g in root.children if g.name.startswith('From ')]:
+        for o in list(g.objects):bpy.data.objects.remove(o)
+        bpy.data.collections.remove(g)
+    V=np.array([(tools.terrain(root).matrix_world@v.co)[:] for v in tools.terrain(root).data.vertices]);y=float(V[:,1].min())-130;n=0
+    for track,pieces in found.items():
+        group=collection('From '+track.name.split(' • ')[-1],root);x=float(V[:,0].min())
+        for o in sorted(pieces,key=lambda o:('sf_section' not in o,o.name)):
+            new=o.copy();new['sf_slot']=course_of(o);group.objects.link(new)
+            lo=min((new.matrix_world.to_3x3()@v.co).x for v in o.data.vertices) if len(o.data.vertices) else 0
+            w=max(o.dimensions.x,1);new.location=(x-lo,y,0);x+=w+12;n+=1
+        y-=90
+    return n
+def borrow(root,o,slot):
+    """A section or landmark from another course: its pictures become tiles of this track. Pictures that are the same are shared."""
+    from . import model
+    def pixels(img):
+        a=np.empty(len(img.pixels),np.float32);img.pixels.foreach_get(a);return a
+    def image(m):return next((n.image for n in m.node_tree.nodes if n.type=='TEX_IMAGE'),None) if m and m.node_tree else None
+    me=o.data;cache={}
+    for i,m in enumerate(me.materials):
+        key=m.get('sf_texture') if m else None;img=image(m)
+        if not key or not img:continue
+        if key=='SN01':
+            # Plain snow shows its point colors, on every course alike.
+            t=next((t for t in root.sf_tiles if t.key=='SN01'),None)
+            if t and t.material:me.materials[i]=t.material
+            continue
+        mine=pixels(img);found=None
+        for t in root.sf_tiles:
+            if t.image and tuple(t.image.size)==tuple(img.size) and (t.key==key or t.source==slot):
+                if t.image.name not in cache:cache[t.image.name]=pixels(t.image)
+                if np.array_equal(cache[t.image.name],mine):found=t;break
+        if not found:
+            copy=img.copy();copy.name=f'{key} from course {slot}';found=tools.add_image(root,key,slot,copy)
+        me.materials[i]=model.palette(root,found.key)
+    return fit(root,o)
+
+def fit(root,o):
+    """Pictures from other courses fill the course's spare slots, and the game has only so many (Extra textures in the
+    face tools). When this piece brings more than are left, its least used pictures show this course's own picture
+    that looks most like them instead. Returns how many were swapped."""
+    from . import model
+    me=o.data;extra={t.key:t for t in root.sf_tiles if not t.native}
+    def keys(ob):
+        m=ob.data;return {m.materials[i].get('sf_texture') for i in {p.material_index for p in m.polygons} if m.materials[i]}
+    taken=set()
+    for ob in (tools.terrain(root),*(x for x in root.all_objects if x.get('sf_key')=='piece' and x is not o)):taken|=keys(ob)&extra.keys()
+    area={}
+    for p in me.polygons:
+        k=me.materials[p.material_index].get('sf_texture') if me.materials[p.material_index] else None
+        if k in extra and k not in taken:area[k]=area.get(k,0)+p.area
+    room=max(0,root.get('sf_budget',0)-len(taken));drop=sorted(area,key=area.get,reverse=True)[room:]
+    if not drop:return 0
+    def look(img):
+        a=np.empty(len(img.pixels),np.float32);img.pixels.foreach_get(a);a=a.reshape(-1,4);solid=a[:,3]>.5
+        return np.r_[a[solid,:3].mean(0) if solid.any() else np.zeros(3),a[solid,:3].std(0) if solid.any() else np.zeros(3),1-solid.mean()]
+    own=[(t.key,look(t.image)) for t in root.sf_tiles if t.native and t.image and t.key!='SN01']
+    swap={}
+    for k in drop:
+        f=look(extra[k].image);swap[k]=min(own,key=lambda x:float(np.sum((x[1]-f)**2*np.r_[1,1,1,.5,.5,.5,4])))[0]
+    for i,m in enumerate(me.materials):
+        if m and m.get('sf_texture') in swap:me.materials[i]=model.palette(root,swap[m.get('sf_texture')])
+    return len(drop)
 
 def fingerprint(mesh):
     """Everything a person can change on the snow: shape, textures, grip and light. Not the grip preview."""
@@ -809,7 +1216,7 @@ def lay(c,s):
     from . import tools
     tools.refresh(s.root);root=s.root;road=track(root)
     if not road:raise ValueError('Press Start a road first')
-    request=json.loads(root['sf_request']);slot=request['id'];line=curve_line(road);T=line.total
+    request=json.loads(root['sf_request']);slot=request['id'];line=road_line(root,road);T=line.total
     bits=[]
     for o in tagged(root,'bit'):
         q=line.find(o.matrix_world.translation)[0];settle(o,line,q);bits.append((o.sf_bit,q))
@@ -822,7 +1229,8 @@ def lay(c,s):
         field.users_collection[0].objects.link(keep);keep.hide_set(True);keep.hide_render=True
     old=arrays(keep.data);tex=old[2];like={k:int(np.flatnonzero(tex==k)[0]) for k in set(tex) if k}
     sets=theme(slot,like)
-    own=road.sf_bit;shape=Shape(line,own.width,bits,own.style,own.grain)
+    own=road.sf_bit;shape=Shape(line,own.width,[(b,q) for b,q in bits if not any((q-c['s'])%T<=c['length'] for c in cuts(line,sections(root)))],own.style,own.grain,cuts(line,sections(root)))
+    if shape.cut(shape.start,3):raise ValueError('The start line is inside a road section. Move it onto your own road')
     M,ST,notes=make(shape,sets,like,grooves(old,sets['trail'][0],lane_line(root) if 'sf_line' not in root else before_lane(root)),own.sea,own.floor,
                [(curve_line(o,False),o.sf_bit.width,o.sf_bit.style,o.sf_bit.hidden) for o in tagged(root,'path')])
     V=np.array(M.V);F=np.array(M.F);colors=light(old,V,F,M.tint)
@@ -846,6 +1254,9 @@ def lay(c,s):
     if not gone.users:bpy.data.meshes.remove(gone)
     carry(root,line,shape,before,json.loads(run(**request)))
     root['sf_line']=json.dumps(np.round(line.raw,3).tolist())
+    # A section's centre line can start with a kink where it was cut. The road there is the seam, not a bend.
+    ends=[line.spot(q)[:2] for c_ in shape.cuts for q in (c_['s'],c_['end'])]
+    notes=[(t_,p) for t_,p in notes if not any(np.hypot(*(np.array(p)[:2]-e))<8 for e in ends)]
     root['sf_road']=json.dumps([dict(text=t,at=game_point(p)) for t,p in thin(notes)])
     root['sf_built']=fingerprint(me);c.view_layer.update();return len(M.F),thin(notes)
 def before_lane(root):
@@ -882,13 +1293,30 @@ def carry(root,line,shape,before,data):
             if np.abs(q[:,0]*e[1]-q[:,1]*e[0]).max()/max(1e-6,np.hypot(*e))<1.5:break
         away=np.array([shape.rel(q,b) for q in u]);u=np.r_[u[(away<-room)|(away>after+3)],(b['s']-room)%T,(b['s']+after)%T]
     u=sorted(u,key=lambda q:(q-grid)%T);u=[q for i,q in enumerate(u) if not i or (q-u[i-1])%T>1.5]
-    while len(u)>61:
-        # The game has room for 61. Drop the point whose neighbors are closest together, but never the first.
-        i=min(range(1,len(u)-1),key=lambda i:(u[i+1]-u[i-1])%T);del u[i]
-    u=np.array(u);n=len(u)
+    # Inside a section the riders follow its original lanes, rules and all.
+    u=[q for q in u if not shape.cut(q,2)];own=[]
+    for c in shape.cuts:
+        d=c['sec']['d'];W=c['sec']['o'].matrix_world
+        for k in range(len(d['lanes'][0])):
+            pts=[W@Vector(d['lanes'][j][k]) for j in range(4)]
+            own.append((line.find(np.array(sum(pts,Vector())/4),.3)[0],pts,[d['flags'][j][k] if d['flags'][j] else None for j in range(4)]))
+    # Just outside both ends of every section, or the lanes cross the bend between its last point and the road's next.
+    keep={round(q%T,3) for c in shape.cuts for q in (c['s']-3,c['end']+3)}
+    u=sorted({*(round(q,3) for q in u),*keep},key=lambda q:(q-grid)%T)
+    while len(u)+len(own)>61:
+        # The game has room for 61. Drop the road's point that the lane misses least without it: the one nearest
+        # the line between its neighbors, sections' points included. Never the first, nor one beside a section.
+        stops=sorted([(q,np.array(line.spot(q))) for q in u]+[(q,np.array(sum(p,Vector())/4)) for q,p,_ in own],key=lambda e:(e[0]-grid)%T)
+        at={q:i for i,(q,_) in enumerate(stops)}
+        def miss(q):
+            i=at[q];a,b,c=stops[i-1][1],stops[i][1],stops[(i+1)%len(stops)][1];e=(c-a)[:2]
+            return abs(float(np.cross(e,(b-a)[:2])))/max(1e-6,float(np.hypot(*e)))+.02*float(np.hypot(*e))
+        q=min((q for q in u[1:] if q not in keep),key=miss);u.remove(q)
+    stops=sorted([(q,None,None) for q in u]+own,key=lambda e:(e[0]-grid)%T);n=len(stops)
     for j,f in enumerate((.6,.2,-.2,-.6)):
         pts=[]
-        for q in u:
+        for q,fixed,_ in stops:
+            if fixed:pts.append(fixed[j]);continue
             l,r=shape.halves(q);mid=(l-r)/2;w=(l+r)/2-1.1;d=mid+f*w
             for b in shape.of('split'):
                 away=abs(shape.rel(q,b));t=min(1,max(0,(b['length']/2+12-away)/10));t=t*t*(3-2*t)
@@ -898,6 +1326,9 @@ def carry(root,line,shape,before,data):
         k.from_pydata([p-c for p in pts],[(i,(i+1)%n) for i in range(n)],[]);k.attributes.new('route_order','INT','POINT').data.foreach_set('value',list(range(n)))
         was,place=o.data,o.matrix_world.copy()
         o.data=k;o.matrix_world=Matrix.Translation(c);lanes.carry(was,place,o,first)
+        if own:
+            now=lanes.own(o.data) or [lanes.FREE[j]]*n
+            lanes.tag(o.data,[e[2][j] if e[1] and e[2][j] is not None else a for e,a in zip(stops,now)])
     for j in range(5):
         o=items.get('start%d'%j)
         if o:
@@ -984,6 +1415,65 @@ def carry(root,line,shape,before,data):
         lo[2]-=b['depth']+2;hi[2]-=b['depth']*.55
         o=bpy.data.objects.new('Wipeout in chasm',None);items['zone0'].users_collection[0].objects.link(o)
         o.empty_display_type='CUBE';o['sf_key']='pit';o['sf_auto']=True;o['sf_flag']=2;o['sf_order']=[1,1,1];box(o,lo,hi)
+    # So is a fall into a section's water: its course's own wipeout boxes come along.
+    for c in shape.cuts:
+        W=c['sec']['o'].matrix_world
+        for *corners,(_,_,h) in c['sec']['d'].get('pits',[]):
+            q=np.array([(W@Vector(p))[:] for p in corners])
+            for lo,hi in upright(q[:,:2]):
+                o=bpy.data.objects.new('Wipeout in '+c['sec']['o'].name,None);items['zone0'].users_collection[0].objects.link(o)
+                o.empty_display_type='CUBE';o['sf_key']='pit';o['sf_auto']=True;o['sf_flag']=2;o['sf_order']=[1,1,1]
+                box(o,(*lo,q[0,2]),(*hi,q[0,2]+h))
+        # And a fall onto a patch of its ground cut off from the riders' snow, below it: the floor of a gap,
+        # or a ledge that went on into more course at home. Stuck there, a rider would never be put back.
+        for lo,hi in pockets(c['sec']['o'],c['sec']['d']):
+            o=bpy.data.objects.new('Wipeout in '+c['sec']['o'].name,None);items['zone0'].users_collection[0].objects.link(o)
+            o.empty_display_type='CUBE';o['sf_key']='pit';o['sf_auto']=True;o['sf_flag']=2;o['sf_order']=[1,1,1];box(o,lo,hi)
+def pockets(so,d):
+    """Boxes over a section's ground that riders cannot reach from its trail and that lies below it."""
+    from mathutils.bvhtree import BVHTree
+    W=so.matrix_world;b=bmesh.new();b.from_mesh(so.data);b.transform(W);b.verts.index_update();g=b.faces.layers.int.get(remodel.GROUND)
+    if g is None:b.free();return []
+    part={};n=0
+    for f in b.faces:
+        if f[g]!=1 or f in part:continue
+        stack=[f];part[f]=n
+        while stack:
+            x=stack.pop()
+            for e in x.edges:
+                for y in e.link_faces:
+                    if y[g]==1 and y not in part and abs(y.normal.z)>.5:part[y]=n;stack.append(y)
+        n+=1
+    groups={}
+    for f,k in part.items():groups.setdefault(k,[]).append(f)
+    lanes=[np.array([(W@Vector(p))[:] for p in lane]) for lane in d['lanes'] if len(lane)>1]
+    track=np.array([(W@Vector(p))[:] for p in d['centre']]+[p for L in lanes for p in L])
+    # Where riders go, a point every half unit along each lane and the centre line.
+    path=[track[:len(d['centre'])]]+[np.concatenate([np.linspace(a,c,max(2,int(np.linalg.norm(c-a)*2))) for a,c in zip(L,L[1:])]) for L in lanes]
+    path=np.concatenate(path);co=[v.co.copy() for v in b.verts];out=[]
+    for k,fs in groups.items():
+        t=BVHTree.FromPolygons(co,[[v.index for v in f.verts] for f in fs])
+        if any(t.ray_cast(Vector((p[0],p[1],p[2]+1.5)),Vector((0,0,-1)),3.5)[0] for p in track):continue
+        V=np.array([v.co[:] for f in fs for v in f.verts]);lo,hi=V.min(0),V.max(0)
+        near=track[np.hypot(*(track[:,:2]-(lo[:2]+hi[:2])/2).T)<max(30,np.ptp(V[:,:2],0).max())]
+        if not len(near) or hi[2]>near[:,2].min()-2:continue
+        lo=lo-[0,0,1];hi=hi+[0,0,2.5]
+        if ((path>=lo-[1,1,1.5])&(path<=hi+[1,1,1.5])).all(1).any():continue
+        out.append((lo,hi))
+    b.free();return out
+def upright(q):
+    """Boxes square to the map that stay inside a turned rectangle, since the game's boxes cannot turn.
+    A strip's lower edge is the higher of the rectangle's lower edges at its two sides, and the reverse on top."""
+    lo,hi=q.min(0),q.max(0)
+    if min(abs(math.sin(2*math.atan2(*(q[1]-q[0])[::-1]))),1)<.05:return [(lo,hi)]
+    def span(x):
+        ys=[a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]) for a,b in zip(q,np.roll(q,-1,0)) if min(a[0],b[0])<=x<=max(a[0],b[0]) and a[0]!=b[0]]
+        return (min(ys),max(ys)) if ys else None
+    n=int(np.clip(math.ceil((hi[0]-lo[0])/2.5),4,12));xs=np.linspace(lo[0],hi[0],n+1);out=[]
+    for x0,x1 in zip(xs,xs[1:]):
+        a,b=span(x0+1e-6),span(x1-1e-6)
+        if a and b and min(a[1],b[1])-max(a[0],b[0])>.5:out.append(((x0,max(a[0],b[0])),(x1,min(a[1],b[1]))))
+    return out
 def _first_lane(original,xyz):return Line([xyz(p)[:] for p in original['lane0']['points']])
 
 def banner(root,items,line,shape,before,begin_at,first):
@@ -1029,8 +1519,10 @@ def panel(layout,s,c):
         sub=box.box();sub.label(text='Shortcut')
         for k in ('width','style','hidden'):sub.prop(o.sf_bit,k)
     if o and o.get('sf_key') in ('oldsnow','piece') and not o.sf_model.mesh:button('lift','Lift selected faces as a landmark')
-    row=box.row(align=True);button('collect','Collect landmarks' if not tagged(s.root,'asset') else 'Collect again',row)
+    row=box.row(align=True);row.prop(s,'stretch');button('section','Lift road section',row)
+    row=box.row(align=True);button('collect','Collect landmarks' if not [o for o in tagged(s.root,'asset') if 'sf_section' not in o and course_of(o)==json.loads(s.root['sf_request'])['id']] else 'Collect again',row)
     if o and o.get('sf_key')=='asset':button('place','Place at 3D cursor',row)
+    if others(s.root):button('bring','Bring in other libraries')
     button('lay','Build road')
     for n in json.loads(s.root.get('sf_road','[]'))[:4]:box.label(text=n['text'],icon='ERROR')
 
@@ -1038,7 +1530,9 @@ HELP=dict(
     begin='Draw a line along the old route, ready to bend into a new road',edit='Select the road and start moving its points',
     old='Show or hide the original snow, to lift landmarks from it',add='Put the chosen piece on the road at the 3D cursor. Shift + right-click moves the cursor',
     lift='Copy the selected faces into an object you can move, turn and scale',
-    collect='Copy every set piece of this course, such as buildings, wrecks, ramps and ice, into a library above the map. Click one, then Place at 3D cursor',
+    collect='Copy every set piece of this course, such as buildings, wrecks, ramps and ice, into a library above the map. Click one, then Place at 3D cursor. The library is not part of the track, only what you place',
+    section='Copy the course\'s own road from the 3D cursor onward, trail, banks and all, into a row below the map. Click it, then Place at 3D cursor, and Build road runs your road through it. The row is not part of the track until you place it',
+    bring='Copy the landmark libraries and road sections of your other imported courses into rows below this map, to place here. Their pictures come along',
     place='Put a copy of the selected library landmark on the snow at the 3D cursor. Move, turn and scale it like any object',lay='Make the snow from the road line and its pieces. Press it again after every change')
 class Road(bpy.types.Operator):
     bl_idname='sled.road'
@@ -1068,7 +1562,15 @@ class Road(bpy.types.Operator):
             elif a=='lift':o=lift(c,s)
             elif a=='collect':
                 found=collect(c,s);self.report({'INFO'},f'{len(found)} landmarks in the library, above the map');o=found[0]
-            elif a=='place':o=place(c,s)
+            elif a=='place':
+                o=place(c,s)
+                if 'sf_section' in o:self.report({'INFO'},'Placed. Build road now bends the road into it. Move it with G, turn it with R')
+                n=o.pop('sf_swapped',0)
+                if n:self.report({'WARNING'},f'This course had no room for {n} of its pictures, so they show the closest looking picture of this course')
+            elif a=='bring':
+                n=bring(c,s);self.report({'INFO'},f'{n} pieces from other courses in rows below the map. Click one, then Place at 3D cursor')
+            elif a=='section':
+                o=lift_section(c,s);self.report({'INFO'},f'Lifted {len(o.data.polygons)} faces into the row below the map. Click it, then Place at 3D cursor')
             elif a=='old':
                 old=next(iter(tagged(s.root,'oldsnow')),None)
                 if not old:raise ValueError('The old snow appears here after the first Build road')

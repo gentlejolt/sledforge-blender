@@ -4,6 +4,7 @@ Short recipes with pictures. Each one starts with your original **Track 01 BIN**
 
 - [Play a track somebody shared](#play-a-track-somebody-shared)
 - [Build a new road](#build-a-new-road)
+- [Mix two courses: landmarks and road sections](#mix-two-courses-landmarks-and-road-sections)
 - [Build a course from a loop](#build-a-course-from-a-loop)
 - [Paint ice, grass and other textures](#paint-ice-grass-and-other-textures)
 - [Add your own model](#add-your-own-model)
@@ -33,6 +34,44 @@ Racers, lanes, signs and the finish follow the new road. The road builder is opt
 | Ice in the road | A cave |
 |---|---|
 | ![Racing towards a block of ice spikes that splits the road](game-ice.jpg) | ![Racing through a dark cave](game-cave.jpg) |
+
+## Mix two courses: landmarks and road sections
+
+Take buildings, wrecks and ice from one course, and whole stretches of its road, jumps and all, and use them on another. Hard Grind below runs on Hard Pack's own loop: its opening with the start jump and the side path inside the first bend, its gap jump, and three stretches of Glacial Grind: the dip, the drop over the chasm and the hairpin over the gap.
+
+**Collect landmarks**
+
+![The landmark library above the map: trees, a rock, a bridge and walls from Hard Pack, with Hard Grind's road below](blender-library.jpg)
+
+1. Import a course and press **Start a road** under **Road**.
+2. Press **Collect landmarks**. Every set piece of the course, such as buildings, wrecks, ramps and ice, is copied into a row above the map.
+3. **Shift + right-click** on the snow beside your road to set the 3D cursor. Click a landmark in the row and press **Place at 3D cursor**. Move it with **G**, turn it with **R** then **Z**, and size it with **S**.
+
+The library is not part of your track. Only what you place goes to the disc. Put landmarks right beside the road or across it: the game shows only about 35 units ahead, so anything farther away is never seen.
+
+**Lift a stretch of road**
+
+![The chasm stretch of Glacial Grind, its ice walls and drop placed in a Hard Pack road, the road running into it at both ends](blender-sections.jpg)
+
+1. **Shift + right-click** on the course's own road where the stretch should start. The race goes from there for **Length** units.
+2. Press **Lift road section**. The trail, its banks and everything on them go into a row below the map, with the paths of the CPU riders. Jumps and gaps come along, and so does a side path, when it leaves the trail and joins it again inside the stretch: make the stretch long enough to take in both ends. Water and other places where the course makes you crash come along too, so you cannot get stuck in a pit. If it says the riders split up, a second trail runs through one end: try a little further along.
+3. Press **Start a road** if you have not yet, and draw it roughly where the section should go.
+4. Click the section in the row, set the 3D cursor on your road and press **Place at 3D cursor**. It lands on the road, turned along it.
+5. Press **Build road**. The road bends to run into the section at one end and out at the other, at its width and height, and the CPU riders follow the section's own lines through it.
+
+Draw the road so it already comes in along the section's direction, and give a stretch that bends a matching bend in the road: the hairpin above sits where the road turns right. A section that climbs needs speed, so let the road run downhill into it. The CPU riders stalled on a Glacial Grind climb that the road reached slowly. Race the result with **Play in emulator**.
+
+**Use pieces from another course**
+
+1. Import the other course too, and press **Collect landmarks** or **Lift road section** there.
+2. Switch **Active** back to the course you are building, then press **Bring in other libraries**. Copies of the other course's library come into rows below this map.
+3. Place them as usual. Their pictures come along.
+
+A course only has room for so many extra pictures. The face tools show how many are left under **Extra textures**. When a piece brings more than fit, **Place** uses this course's own picture that looks most like each missing one, and says so. Hard Pack has room for 30, Glacial Grind for 13, so the course with more room makes the better base. A long stretch can bring 25 by itself.
+
+| Off Glacial Grind's ice, into Hard Pack's forest | Glacial Grind's ice beside Hard Pack's trees |
+|---|---|
+| ![A rider jumping off a ramp of Glacial Grind ice with Hard Pack's forest ahead](game-mashup-ice.jpg) | ![A rider passing a wall of Glacial Grind ice with Hard Pack's trees on the other side](game-mashup-channel.jpg) |
 
 ## Build a course from a loop
 

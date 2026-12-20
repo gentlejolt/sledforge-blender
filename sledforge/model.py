@@ -246,7 +246,8 @@ def add(c,s):
     """The button. Returns (landmark, message)."""
     me,chosen,scale=gather(c);root=s.root
     o=bpy.data.objects.new(me.name.removesuffix(' full'),bpy.data.meshes.new('new'));o['sf_key']='piece';o.sf_model.mesh=me
-    next((g for g in root.children if g.name.startswith('Road')),root).objects.link(o)
+    from . import road
+    road.home(root).objects.link(o)
     try:shape(root,o)
     except Exception:bpy.data.objects.remove(o);raise
     o.location=c.scene.cursor.location

@@ -41,6 +41,7 @@ class Settings(bpy.types.PropertyGroup):
     lane_rules:BoolProperty(name='Show lane rules',description='Color the AI lane points by what CPU riders may do there',default=True)
     swap:BoolProperty(name='Replace signs if full',description='When a course has no room for more objects, use the places of its own signs',default=False)
     bit:EnumProperty(name='Road piece',items=options(road.PIECES))
+    stretch:bpy.props.FloatProperty(name='Length',description='How much of the course\'s own road Lift road section takes, from the 3D cursor onward',min=20,max=250,default=road.LENGTH)
     root:bpy.props.PointerProperty(type=bpy.types.Collection,poll=lambda self,v:is_track(v),update=switched)
 
 def disc(path):
