@@ -656,7 +656,8 @@ def shaped(root):
 def lay(c,s):
     """Build the road. Returns (objects carried along, places that need attention)."""
     from . import run
-    c.view_layer.update();root=s.root;road=track(root)
+    from . import tools
+    tools.refresh(s.root);root=s.root;road=track(root)
     if not road:raise ValueError('Press Start a road first')
     request=json.loads(root['sf_request']);slot=request['id'];line=curve_line(road);T=line.total
     bits=[]

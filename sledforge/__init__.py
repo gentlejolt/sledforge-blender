@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,6,6,1),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+           "blender":(4,3,0),"version":(0,6,7),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road,model,lanes
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
@@ -291,7 +291,7 @@ def activate(ctx,root,o):
 def export(s,preview=False,check=False,share=None):
     """Write a disc copy. With preview or check, only compile it and return the engine's answer.
     With share, write a track patch to that path instead."""
-    bpy.context.view_layer.update()
+    tools.refresh(s.root)
     out=Path(bpy.path.abspath(s.output)).resolve()
     if not (preview or check) and (out.suffix.lower()!='.bin' or '"' in out.name):raise ValueError('Choose a filename ending in .bin')
     edits,objects,zones,surfaces,paths,keyed={},[],[],[],[],{}

@@ -215,7 +215,7 @@ class Ground:
 def fit(s):
     """Put everything back at the height above the snow it had on import. Safe to repeat."""
     from . import run,xyz
-    bpy.context.view_layer.update()
+    tools.refresh(s.root)
     root=s.root
     items={i['key']:i for i in json.loads(run(**json.loads(root['sf_request'])))['items']}
     def rideable(points,faces,ground):return Ground(points,[f for f,g in zip(faces,ground) if g])

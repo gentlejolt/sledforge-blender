@@ -5,6 +5,16 @@ from bpy.props import StringProperty,PointerProperty,IntProperty
 names=['Packed snow','Powder','Surface 2','Surface 3','Water / slush','Ice','Surface 6','Surface 7']
 colors=[(.85,.91,1),(.57,.4,.87),(1,.38,.13),(.75,.2,.4),(.03,.27,.89),(.03,.98,.93),(.59,.87,.24),(.99,.8,.02)]
 layers=['SF Day','SF Night','SF Grip']
+
+def refresh(root):
+    """Bring every object's place up to date. Blender stops updating the place of an object whose
+    group is switched off in the viewport, so a gate moved while Triggers was hidden kept its old
+    place. Switch the groups on for a moment and back off."""
+    hidden=[c for c in [root,*root.children_recursive] if c.hide_viewport]
+    for c in hidden:c.hide_viewport=False
+    bpy.context.view_layer.update()
+    for c in hidden:c.hide_viewport=True
+
 class Tile(bpy.types.PropertyGroup):
     image:PointerProperty(type=bpy.types.Image)
     key:StringProperty()

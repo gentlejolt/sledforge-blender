@@ -53,6 +53,14 @@ with tempfile.TemporaryDirectory(prefix='sledforge-') as folder:
         assert '"mine.bin"' in cue and ('Music.bin' in cue)==bool(sheet) and ('No music' in notes)!=bool(sheet),(cue,notes)
     (folder/'mine.bin').unlink()
 
+    # A gate moved while its group is hidden in the viewport is written where it now stands, not where
+    # it was (a loop's finish line once went to the middle of the map and counted no laps).
+    # Blender in --background updates hidden objects anyway, so this only guards the order of calls.
+    gate=next(o for o in s.root.all_objects if o.get('sf_flag')==8);group=gate.users_collection[0]
+    assert group.hide_viewport;gate.location.x+=3;want=gate.location.copy()
+    assert op(action='check')=={'FINISHED'}
+    assert (gate.matrix_world.translation-want).length<1e-4 and group.hide_viewport,(gate.matrix_world.translation,want)
+
     # Fit after Build road moves nothing much. Lost Peak keeps 38 wipeout boxes that must stay out of reach.
     s.source=str(original);s.slot='8';op(action='load')
     assert road(action='begin')==road(action='lay')=={'FINISHED'}
