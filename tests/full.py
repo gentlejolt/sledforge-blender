@@ -75,7 +75,11 @@ with tempfile.TemporaryDirectory() as folder:
     for v in loop.data.vertices:v.co.x*=.97*X/kx;v.co.y*=.97*Y/ky
     arrow.location=loop.matrix_world@loop.data.vertices[0].co
     assert op(action='generate')=={'FINISHED'}
-    assert sf.tools.terrain(s.root).dimensions.x>240,sf.tools.terrain(s.root).dimensions
+    assert sf.tools.terrain(s.root).dimensions.x>300,sf.tools.terrain(s.root).dimensions
+    assert json.loads(s.root['sf_request'])['layout']['snap']==4
+    # Half texture steps also build, and are kept in the request.
+    s.root=draft;s.snap='2';assert op(action='generate')=={'FINISHED'}
+    assert json.loads(s.root['sf_request'])['layout']['snap']==2;s.snap='4'
     s.root=draft
     for v in loop.data.vertices:v.co.x*=1.15
     try:op(action='generate');raise AssertionError('built a loop bigger than the frame')

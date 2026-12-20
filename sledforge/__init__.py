@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,6,4),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+           "blender":(4,3,0),"version":(0,6,5),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road,model,lanes
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
@@ -35,6 +35,9 @@ class Settings(bpy.types.PropertyGroup):
                                                   ('loop','Loop builder','Draw a loop, with hills if you like, and build a new course along it: the trail, banks on both sides and sky beyond')])
     style:EnumProperty(name='Banks',items=options(dict(glacier='Glacier',forest='Pine forest',rally='Snow rally',canyon='Canyon',plain='Plain')))
     width:IntProperty(name='Trail width',min=850,max=2100,default=1340,update=lambda self,ctx:width_changed(self,ctx))
+    # The game loads at most 1500 different texture placements. Snapping the places of points cut along
+    # the bank tops keeps big loops under that. Half leaves more room, Quarter fits the pictures closer.
+    snap:EnumProperty(name='Texture steps',items=[('4','Quarter','Pictures fit the bank edges closely. Enough for loops that fill the frame'),('2','Half','Leaves more room for faces you paint by hand. The bank edges are a little rougher')],default='4')
     lane_rules:BoolProperty(name='Show lane rules',description='Color the AI lane points by what CPU riders may do there',default=True)
     swap:BoolProperty(name='Replace signs if full',description='When a course has no room for more objects, use the places of its own signs',default=False)
     bit:EnumProperty(name='Road piece',items=options(road.PIECES))
@@ -207,7 +210,7 @@ def start_marker(root,at):
 
 # The most ground a loop may cover, in 512-unit cells (AREA in compiler/model.cjs). The frame leaves room
 # for the snow a loop makes beyond its line: half the trail, the banks, and rounding.
-LOOP_AREA=(56,56)
+LOOP_AREA=(73,63)
 
 def area_frame(root,width):
     """A blue frame around the room a loop may use for the given trail width. It cannot be selected."""
@@ -239,7 +242,7 @@ def load(ctx,draft=False):
         loop=next(o for o in s.root.objects if o.get('sf_key')=='layout');marker=start_arrow(s.root)
         nodes,heights,first=layout_points(loop,marker)
         if marker:marker.location=loop.matrix_world@loop.data.vertices[first].co      # show where the race really starts
-        layout=dict(nodes=nodes,width=s.width,style=s.style,bankSkin=dict(plain='',canyon='BC01',rally='IC06').get(s.style,'IA05'),trim=True)
+        layout=dict(nodes=nodes,width=s.width,style=s.style,bankSkin=dict(plain='',canyon='BC01',rally='IC06').get(s.style,'IA05'),trim=True,snap=int(s.snap))
         if any(heights):layout['heights']=heights
         # The track sits where the loop was drawn: the start's height below the template's start.
         y=round(-(loop.matrix_world@loop.data.vertices[first].co).z*100)
@@ -603,6 +606,9 @@ class Panel(bpy.types.Panel):
             if start_arrow(s.root):button('turn','Ride the other way')
             box.prop(s,'style')
             box.prop(s,'width')
+            box.label(text='Texture steps (game limit 1500):')
+            box.row(align=True).prop(s,'snap',expand=True)
+            box.label(text='Half leaves room for painting.')
             button('generate','Build track from loop')
             return
         for group in s.root.children:box.prop(group,'hide_viewport',text=group.name,toggle=True,invert_checkbox=True)

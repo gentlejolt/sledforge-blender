@@ -115,6 +115,7 @@ function runJob(coarse){
    // Loop tracks from before the movable start keep the template's fixed grid.
    if(!p.trim)check(same(p.nodes[0],start)&&p.nodes[1][1]>start[1]+500,'Keep the first point at the grid and leave heading north (+Y).')
    bin=compile(p,bin)
+   checkTextureRecords(readCourse(bin,id),id)
  }
  let note=''
  if(request.mesh){
@@ -223,6 +224,7 @@ function runJob(coarse){
  if(p.images||p.appearance||p.paint||p.wild||p.strokes.length||changes.length||p.objects.length||request.zones.length)bin=compile(p,bin)
  p.paint?.check()
  const after=readCourse(bin,id)
+ checkTextureRecords(after,id)
  if(p.images)for(const suffix of ['','4']){
    const keys=sprites(atlas(after,id,suffix)).map(t=>t.name)
    for(const key of Object.keys(p.images))check(keys.includes(key),'Texture missing '+key)

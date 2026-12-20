@@ -39,12 +39,12 @@ Racers, lanes, signs and the finish follow the new road. The road builder is opt
 ![A loop track with hills: the trail and its banks, with empty space around them](blender-loop.jpg)
 
 1. Choose a **Course** to replace, pick **Loop builder** and press **New route from scratch**. An orange loop appears.
-2. Press **Tab**, click a point and press **G** to move it. Keep the loop inside the blue frame, the largest size tested to load in the game. To add a point, select two neighbours, right-click and choose **Subdivide**. **X → Dissolve Vertices** removes one. **G** then **Z** lowers or raises it for a hill. The track is built at the height you draw, and can span 74 units from top to bottom. Press **Tab** again.
+2. Press **Tab**, click a point and press **G** to move it. Keep the loop inside the blue frame, the largest size raced in the game. To add a point, select two neighbours, right-click and choose **Subdivide**. **X → Dissolve Vertices** removes one. **G** then **Z** lowers or raises it for a hill. The track is built at the height you draw, and can span 74 units from top to bottom. Press **Tab** again.
 3. Move the orange **START** arrow with **G** to the point where the race should begin. It points the way the race goes. **Ride the other way** turns it around.
 
    ![The loop inside the blue frame, with the orange START arrow on one of its points](blender-loop-start.jpg)
 
-4. Pick the **Banks** and **Trail width**, then press **Build track from loop**.
+4. Pick the **Banks** and **Trail width**, then press **Build track from loop**. Leave **Texture steps** on **Quarter**, unless you plan to paint many faces with pictures afterwards: then choose **Half**. The game loads 1500 different texture placements at most, and the steps keep the cut bank edges from using them all up.
 
 The track is only the trail and its banks, like the original courses. Everything around it is sky.
 

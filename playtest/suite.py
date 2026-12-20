@@ -27,8 +27,9 @@ def starting(at,back=False,nodes=None):
     nodes=nodes or LOOP;turned=nodes[at:]+nodes[:at]
     return turned[:1]+turned[1:][::-1] if back else turned
 
-def route(slot,style='glacier',nodes=LOOP,width=1340,heights=None,level=0):
+def route(slot,style='glacier',nodes=LOOP,width=1340,heights=None,level=0,snap=None):
     layout=dict(nodes=nodes,width=width,style=style,bankSkin=SKIN[style],trim=True)
+    if snap:layout['snap']=snap
     if heights:layout['heights']=heights
     if level:layout['level']=level
     return dict(source=SOURCE,id=slot,layout=layout),lambda edits:None
@@ -42,15 +43,16 @@ def hill(slot,height=200,radius=1500,at=.4):
             if d<1 and abs(p[1]-c[1])<900:p[1]-=round(height*(1-d*d)**2)
     return dict(source=SOURCE,id=slot,layout=None),edit
 
-def big(nodes=LOOP,room=(11900,11900)):
+def big(nodes=LOOP,room=(16200,13600)):
     """The loop stretched to fill the blue frame Blender draws for a 1340-unit trail."""
     xs,zs=[p[0] for p in nodes],[p[1] for p in nodes];cx,cz=(max(xs)+min(xs))/2,(max(zs)+min(zs))/2
     kx,kz=room[0]*2/(max(xs)-min(xs)),room[1]*2/(max(zs)-min(zs))
     return [[round((x-cx)*kx),round((z-cz)*kz)] for x,z in nodes]
 
 CASES={
-    # As big as the game's ground map allows.
-    **{f'big {style} {slot}':(route,slot,style,big()) for slot,style in [(9,'glacier'),(1,'forest'),(5,'canyon')]},
+    # Filling the blue frame, with quarter texture steps (the default) and half ones.
+    **{f'big {style} {slot}':(route,slot,style,big()) for slot,style in [(9,'glacier'),(1,'forest'),(5,'canyon'),(11,'rally'),(9,'plain')]},
+    **{f'big half {style} {slot}':(route,slot,style,big(),1340,None,0,2) for slot,style in [(9,'canyon'),(10,'forest')]},
     **{f'new {style} {slot}':(route,slot,style) for slot,style in [(9,'glacier'),(9,'plain'),(9,'canyon'),(10,'forest'),(11,'rally'),(1,'forest'),(5,'glacier'),(8,'canyon')]},
     **{f'hills {style} {slot}':(route,slot,style,LOOP,1340,HILLS) for slot,style in [(9,'glacier'),(10,'plain'),(5,'canyon')]},
     # Starts elsewhere on the loop, in both directions, square to the map and at an angle.

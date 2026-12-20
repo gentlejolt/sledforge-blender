@@ -4,6 +4,30 @@
 function atlas(c,id,suffix=''){
  return unpack(entries(c.d).find(f=>f.name==='world'+String(id).padStart(2,'0')+suffix+'.psh').bytes)
 }
+// The game keeps one record per distinct texture placement on the course's snow: the picture plus its
+// three corners scaled to the picture's size. It holds 1500 and stops on the loading screen at the
+// next one (topWorldUVIndex < MAX_WORLD_UV_DATA in READDATA.C, see ENGINE-NOTES "Texture records").
+// This count matches the game's own on the original courses and on loops (2026-12-19).
+const TEXTURE_RECORDS=1500
+function textureRecords(c,id){
+ const size=new Map()
+ for(const t of sprites(atlas(c,id)))if(!size.has(t.name))size.set(t.name,[t.w,t.h])
+ let most=0
+ for(const file of [c.files.psx,c.files.npsx]){
+   if(!file)continue
+   const raw=file.raw,v=view(raw),n=v.getUint32(0,true),m=v.getUint32(4,true),keys=new Set()
+   for(let i=0;i<m;i++){
+     const k=8+12*n+28*i,name=String.fromCharCode(raw[k+18],raw[k+19],raw[k+22],raw[k+23]),[w,h]=size.get(name)||[256,256]
+     keys.add(name+[16,20,14].map(o=>((raw[k+o]*w)>>8)+','+(((255-raw[k+o+1])*h)>>8)).join(';'))
+   }
+   most=Math.max(most,keys.size)
+ }
+ return most
+}
+function checkTextureRecords(c,id){
+ const n=textureRecords(c,id)
+ check(n<=TEXTURE_RECORDS,`The course uses ${n} different texture placements, more than the ${TEXTURE_RECORDS} the game can load, so it would hang on the loading screen. Paint fewer faces with pictures, or for a loop choose Half texture steps.`)
+}
 function spareSlots(d){
  const all=sprites(d)
  return all.filter(t=>t.w>=8&&t.h>=8&&d[t.p]===64&&d[t.pal]===35&&

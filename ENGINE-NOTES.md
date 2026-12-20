@@ -227,6 +227,14 @@ Only Eagle Ridge (1), Glacial Grind (4), Goat’s Bluff (5) and Lost Peak (1) ha
 
 The index means something else once a lane has new points. A new road on Lost Peak sent riders to the far side of the map until `rebuild.cjs` learned to drop the boxes for new roads and to look up the new index for remodelled lanes.
 
+## Texture records (found 2026-12-19)
+
+The game keeps one record per distinct texture placement on the world mesh (`worldN.psx`, NOR faces included): the picture's VRAM entry, its three corners scaled to the picture's size, and a flag that follows from the name. It holds 1500 at most (`topWorldUVIndex` at 0x800c180c, table pointer at 0x800c1820, 12-byte records, code at 0x80048124 in the program loaded during the course load). The 1501st stops the game on its own assertion, `topWorldUVIndex < MAX_WORLD_UV_DATA`, READDATA.C line 349, at 0x80048318, and the loading bar freezes for good. The CPU then sits in the BIOS at 0xbfc0d4c0.
+
+A corner's record value is `(u × width) >> 8` and `((255 − v) × height) >> 8`, with u and v the face bytes and width and height those of the first sprite of that name in `worldN.psh`. Plain snow counts too, but SN01 is small, so few distinct values come out. Counting this way from the files gave the game's own number exactly: 594, 876, 1223 and 1283 on courses 1, 9, 5 and 8, and the loops measured. The originals use 408 to 1283.
+
+Found by sampling the program counter in the windowless harness (`psxRegs` from the libretro core, recompiler off) and reading EPC and the message string. Big loops hung because each triangle cut along the bank tops got its own fractional texture places: 1695 to 1774 records on a frame-filling loop. Snapping those places to quarter grid steps gives 1341 to 1410, half steps about 1030. `textureRecords` in `paint.cjs` counts them and every export refuses a course over 1500. Ground map size, cell grid size, face count and the memory total had all been ruled out before.
+
 ## Texture palettes
 
 A 4-bit texture in a PSH archive has its own palette behind it. The 32-bit word at palette +8 says whether the game uses it: 16 means its own, other values mean a shared one. Most borrowed textures look right either way. The exceptions show as confetti in wrong colors, which Blender cannot show. Set the word to 16 for every texture that is copied in or drawn.

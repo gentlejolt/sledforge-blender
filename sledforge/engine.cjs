@@ -610,11 +610,10 @@ function layArchive(d,list,count,boundary){
 // SPDX-License-Identifier: GPL-3.0-or-later
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),round=x=>Math.round(x/8)*8
 const STEEP=800                   // a gap in a loop track is not filled when its snow differs in height by more than this
-// Most ground map cells of 512 units across X and Z for a loop. Loops with textured banks loaded at
-// 56 × 56 and hung from 60 × 58 or 73 × 50 (2026-12-19). The cause is not known: not the ground map,
-// the cells, the memory total, the face count or the faces per picture alone. Plain banks loaded at
-// 73 × 63. Blender draws this as the blue frame (LOOP_AREA in sledforge/__init__.py).
-const AREA=[56,56]
+// Most ground map cells of 512 units across X and Z for a loop: the largest raced (2026-12-19).
+// Bigger loops once hung on loading because they ran out of texture records (TEXTURE_RECORDS), not
+// because of this size. Blender draws this as the blue frame (LOOP_AREA in sledforge/__init__.py).
+const AREA=[73,63]
 const start=[-4900,-2180],names=['Demo','Pine Valley','Kodiak Canyon','Hard Pack','Eagle Ridge','Glacial Grind',"Goat’s Bluff",'Perilous Pass','Lost Peak',...Array.from({length:6},(_,i)=>'Super Snocross '+(i+1))]
 const fresh=()=>({format:'SledForge.2',title:'Frostline',style:'glacier',bankSkin:'IA05',sections:[],id:9,newTrack:true,width:1340,nodes:[start,[-4880,2300],[-3360,5120],[-320,4800],[1560,1770],[4500,3050],[6530,1360],[5850,-2930],[2820,-4510],[340,-2210],[-2290,-4870],[-4660,-4660]],strokes:[]})
 // Where a loop track starts and which way it heads. Old loop tracks (no trim) keep the template's
@@ -797,6 +796,10 @@ function terrain(P,open=false){
  return (a+b<1?d[k]*(1-a-b)+d[k+H]*a+d[k+1]*b:d[k+H+1]*(a+b-1)+d[k+1]*(1-a)+d[k+H]*(1-b))<=64
  }
  }
+ // Texture places of points cut along the bank tops are snapped to half or quarter grid steps
+ // (P.snap). Each distinct placement takes one of the game's 1500 texture records (TEXTURE_RECORDS),
+ // and unsnapped cut points gave nearly every edge triangle its own.
+ if(grid){const q=P.snap===2?2:4;grid=grid.map(g=>g.map(n=>Math.round(n*q)/q))}
  return shiftCorners(P,{verts,faces,path,sample,solid,skins,lighting,grid,start:S})
 }
 function readCourse(bin,id){
@@ -911,6 +914,7 @@ function compile(P,bin){
  // The game cannot draw snow much higher than the template's start, but it has room far below it.
  check(!P.heights||Array.isArray(P.heights)&&P.heights.length===P.nodes.length&&P.heights.every(Number.isFinite),'Invalid loop heights.')
  check(P.level===undefined||Number.isFinite(P.level),'Invalid loop height.')
+ check(P.snap===undefined||P.snap===2||P.snap===4,'Invalid texture step.')
  check(Math.max(0,...(P.heights||[]))+loopDrop(P)<=6400,'Part of the loop is too low. Keep every point above Z −61, and the whole loop within 74 units from top to bottom.')
  let slot=P.newTrack?(P.destination??9):P.id
  check(slots.includes(slot),'Invalid course slot')
@@ -1435,6 +1439,30 @@ function shiftCorners(p,g,course,trial=false){
 // Pair day/night faces by their original positions before spatial sorting.
 function atlas(c,id,suffix=''){
  return unpack(entries(c.d).find(f=>f.name==='world'+String(id).padStart(2,'0')+suffix+'.psh').bytes)
+}
+// The game keeps one record per distinct texture placement on the course's snow: the picture plus its
+// three corners scaled to the picture's size. It holds 1500 and stops on the loading screen at the
+// next one (topWorldUVIndex < MAX_WORLD_UV_DATA in READDATA.C, see ENGINE-NOTES "Texture records").
+// This count matches the game's own on the original courses and on loops (2026-12-19).
+const TEXTURE_RECORDS=1500
+function textureRecords(c,id){
+ const size=new Map()
+ for(const t of sprites(atlas(c,id)))if(!size.has(t.name))size.set(t.name,[t.w,t.h])
+ let most=0
+ for(const file of [c.files.psx,c.files.npsx]){
+   if(!file)continue
+   const raw=file.raw,v=view(raw),n=v.getUint32(0,true),m=v.getUint32(4,true),keys=new Set()
+   for(let i=0;i<m;i++){
+     const k=8+12*n+28*i,name=String.fromCharCode(raw[k+18],raw[k+19],raw[k+22],raw[k+23]),[w,h]=size.get(name)||[256,256]
+     keys.add(name+[16,20,14].map(o=>((raw[k+o]*w)>>8)+','+(((255-raw[k+o+1])*h)>>8)).join(';'))
+   }
+   most=Math.max(most,keys.size)
+ }
+ return most
+}
+function checkTextureRecords(c,id){
+ const n=textureRecords(c,id)
+ check(n<=TEXTURE_RECORDS,`The course uses ${n} different texture placements, more than the ${TEXTURE_RECORDS} the game can load, so it would hang on the loading screen. Paint fewer faces with pictures, or for a loop choose Half texture steps.`)
 }
 function spareSlots(d){
  const all=sprites(d)
@@ -2130,6 +2158,7 @@ function runJob(coarse){
    // Loop tracks from before the movable start keep the template's fixed grid.
    if(!p.trim)check(same(p.nodes[0],start)&&p.nodes[1][1]>start[1]+500,'Keep the first point at the grid and leave heading north (+Y).')
    bin=compile(p,bin)
+   checkTextureRecords(readCourse(bin,id),id)
  }
  let note=''
  if(request.mesh){
@@ -2238,6 +2267,7 @@ function runJob(coarse){
  if(p.images||p.appearance||p.paint||p.wild||p.strokes.length||changes.length||p.objects.length||request.zones.length)bin=compile(p,bin)
  p.paint?.check()
  const after=readCourse(bin,id)
+ checkTextureRecords(after,id)
  if(p.images)for(const suffix of ['','4']){
    const keys=sprites(atlas(after,id,suffix)).map(t=>t.name)
    for(const key of Object.keys(p.images))check(keys.includes(key),'Texture missing '+key)

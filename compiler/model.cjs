@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),round=x=>Math.round(x/8)*8
 const STEEP=800                   // a gap in a loop track is not filled when its snow differs in height by more than this
-// Most ground map cells of 512 units across X and Z for a loop. Loops with textured banks loaded at
-// 56 × 56 and hung from 60 × 58 or 73 × 50 (2026-12-19). The cause is not known: not the ground map,
-// the cells, the memory total, the face count or the faces per picture alone. Plain banks loaded at
-// 73 × 63. Blender draws this as the blue frame (LOOP_AREA in sledforge/__init__.py).
-const AREA=[56,56]
+// Most ground map cells of 512 units across X and Z for a loop: the largest raced (2026-12-19).
+// Bigger loops once hung on loading because they ran out of texture records (TEXTURE_RECORDS), not
+// because of this size. Blender draws this as the blue frame (LOOP_AREA in sledforge/__init__.py).
+const AREA=[73,63]
 const start=[-4900,-2180],names=['Demo','Pine Valley','Kodiak Canyon','Hard Pack','Eagle Ridge','Glacial Grind',"Goat’s Bluff",'Perilous Pass','Lost Peak',...Array.from({length:6},(_,i)=>'Super Snocross '+(i+1))]
 const fresh=()=>({format:'SledForge.2',title:'Frostline',style:'glacier',bankSkin:'IA05',sections:[],id:9,newTrack:true,width:1340,nodes:[start,[-4880,2300],[-3360,5120],[-320,4800],[1560,1770],[4500,3050],[6530,1360],[5850,-2930],[2820,-4510],[340,-2210],[-2290,-4870],[-4660,-4660]],strokes:[]})
 // Where a loop track starts and which way it heads. Old loop tracks (no trim) keep the template's
@@ -188,6 +187,10 @@ function terrain(P,open=false){
  return (a+b<1?d[k]*(1-a-b)+d[k+H]*a+d[k+1]*b:d[k+H+1]*(a+b-1)+d[k+1]*(1-a)+d[k+H]*(1-b))<=64
  }
  }
+ // Texture places of points cut along the bank tops are snapped to half or quarter grid steps
+ // (P.snap). Each distinct placement takes one of the game's 1500 texture records (TEXTURE_RECORDS),
+ // and unsnapped cut points gave nearly every edge triangle its own.
+ if(grid){const q=P.snap===2?2:4;grid=grid.map(g=>g.map(n=>Math.round(n*q)/q))}
  return shiftCorners(P,{verts,faces,path,sample,solid,skins,lighting,grid,start:S})
 }
 function readCourse(bin,id){
@@ -302,6 +305,7 @@ function compile(P,bin){
  // The game cannot draw snow much higher than the template's start, but it has room far below it.
  check(!P.heights||Array.isArray(P.heights)&&P.heights.length===P.nodes.length&&P.heights.every(Number.isFinite),'Invalid loop heights.')
  check(P.level===undefined||Number.isFinite(P.level),'Invalid loop height.')
+ check(P.snap===undefined||P.snap===2||P.snap===4,'Invalid texture step.')
  check(Math.max(0,...(P.heights||[]))+loopDrop(P)<=6400,'Part of the loop is too low. Keep every point above Z −61, and the whole loop within 74 units from top to bottom.')
  let slot=P.newTrack?(P.destination??9):P.id
  check(slots.includes(slot),'Invalid course slot')
