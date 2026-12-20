@@ -6,7 +6,7 @@ adds banking. Road pieces (empties) put jumps, caves and obstacles on it. Buildi
 Snowfield and moves lanes, starts, gates and props along with the road, so it can be repeated
 after every change. The old snow stays in the file, hidden, to lift landmarks from.
 """
-import bpy, bmesh, hashlib, json, math
+import bpy, bmesh, hashlib, json, math, re
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.geometry import interpolate_bezier
@@ -19,7 +19,7 @@ KINDS=dict(jump='Jump',table='Tabletop',rollers='Rollers',split='Split around ic
 DEFAULT=dict(jump=(12,2.4,0),table=(22,1.8,0),rollers=(27,1.1,0),split=(20,4.5,0),pinch=(16,0,0),cave=(60,9,0),arch=(5,9,0),banks=(60,0,0),start=(0,0,0))
 PIECES={**KINDS,'path':'Shortcut'}        # a shortcut is a curve of its own, the others are markers on the road
 STYLES=dict(high='High walls',ice='Blue ice',low='Low banks',ledge='Drop-off',open='Open snow',forest='Pine forest')
-KEYS=('road','bit','piece','oldsnow','path')      # tagged objects that are not entities of the game
+KEYS=('road','bit','piece','oldsnow','path','asset')      # tagged objects that are not entities of the game; an asset is a landmark in the library, not yet placed
 
 def options(d):return [(k,v,'') for k,v in d.items()]
 class Bit(bpy.types.PropertyGroup):
@@ -637,6 +637,156 @@ def lift(c,s):
     bpy.ops.object.select_all(action='DESELECT');new.hide_set(False);new.select_set(True);c.view_layer.objects.active=new
     return new
 
+# ---------------------------------------------------------------- landmark library
+GAP=6
+def collect(c,s):
+    """Sort the course's own set pieces into a library beside the map: anything that is not trail, plain snow or bank.
+    Copies that look alike are kept once."""
+    root=s.root;src=next(iter(tagged(root,'oldsnow')),None) or tools.terrain(root);me=src.data
+    for o in tagged(root,'asset'):
+        gone=o.data;bpy.data.objects.remove(o)
+        if not gone.users:bpy.data.meshes.remove(gone)
+    slot=json.loads(root['sf_request'])['id'];have={m['sf_texture'] for m in me.materials if m and m.get('sf_texture')}
+    sets=theme(slot,have);common={q for v in sets.values() for q in v}|{'SN01'};plain=set(sets['trail'])
+    tex=[(me.materials[p.material_index] or {}).get('sf_texture') or '' for p in me.polygons]
+    b=bmesh.new();b.from_mesh(me);b.faces.ensure_lookup_table();n=len(b.faces)
+    # Loose parts: the course's main sheet of snow, and everything standing apart from it.
+    part=[-1]*n;k=0
+    for f in b.faces:
+        if part[f.index]>=0:continue
+        part[f.index]=k;todo=[f]
+        while todo:
+            for e in todo.pop().edges:
+                for g in e.link_faces:
+                    if part[g.index]<0:part[g.index]=k;todo.append(g)
+        k+=1
+    main=max(range(k),key=part.count)
+    seed=[part[i]!=main or not (tex[i] in common or tex[i].startswith(('HP','SN'))) for i in range(n)]
+    # Pieces of one thing touch or nearly touch: join seed faces whose boxes come within half a unit.
+    M=src.matrix_world;box=[]
+    for f in b.faces:
+        P=np.array([(M@v.co)[:] for v in f.verts]);box.append((P.min(0),P.max(0)))
+    def join(ids,family=None):
+        """Faces that touch or nearly touch, as lists. With family, only faces whose textures start alike."""
+        group={i:i for i in ids}
+        def top(i):
+            while group[i]!=i:group[i]=group[group[i]];i=group[i]
+            return i
+        def tie(i,j):
+            if family and family[i]!=family[j]:return
+            a,b=top(i),top(j)
+            if a!=b:group[a]=b
+        for i in ids:
+            for e in b.faces[i].edges:
+                for g in e.link_faces:
+                    if g.index in group:tie(i,g.index)
+        LO=np.array([box[i][0] for i in ids]);HI=np.array([box[i][1] for i in ids])
+        for a,i in enumerate(ids):
+            for j in np.flatnonzero(np.all(LO[a+1:]<=HI[a]+.5,1)&np.all(LO[a]<=HI[a+1:]+.5,1))+a+1:tie(i,ids[j])
+        out={}
+        for i in ids:out.setdefault(top(i),[]).append(i)
+        return list(out.values())
+    def width(faces):return max(np.max([box[i][1] for i in faces],0)[:2]-np.min([box[i][0] for i in faces],0)[:2])
+    # A set piece may touch walls of its own kind, such as a wreck frozen into a cliff. Too big a group is split by texture family.
+    family={i:re.match('[A-Z]*',tex[i]).group() for i in range(n)}
+    things=[]
+    for faces in join([i for i in range(n) if seed[i]]):
+        things+=join(faces,family) if width(faces)>110 else [faces]
+    corners=[[(M@v.co)[:2] for v in f.verts] for f in b.faces]
+    def cover(faces,lo):
+        """Ground covered seen from above, in square units, with whatever the faces enclose."""
+        cells=set()
+        for i in faces:
+            q=np.array(corners[i])-lo[:2]
+            for j in range(1,len(q)-1):
+                a,u,v=q[0],q[j]-q[0],q[j+1]-q[0];k=int(max(np.linalg.norm(u),np.linalg.norm(v),np.linalg.norm(u-v))/.7)+1
+                g=np.array([(x,y) for x in range(k+1) for y in range(k+1-x)])/k
+                cells.update(map(tuple,np.floor(a+g[:,:1]*u+g[:,1:]*v).astype(int)))
+        if not cells:return 0
+        # Close gaps up to about twice GAP units first: grow, fill what is enclosed, shrink back.
+        C=np.array(list(cells));r=GAP;w,h=C.max(0)+2*r+3;grid=np.zeros((w,h),bool);grid[C[:,0]+r+1,C[:,1]+r+1]=True
+        def grow(g,on):
+            out=g.copy()
+            for dx in range(-r,r+1):
+                for dy in range(-r,r+1):
+                    if dx*dx+dy*dy>r*r:continue
+                    s=np.roll(np.roll(g,dx,0),dy,1);out=(out|s) if on else (out&s)
+            return out
+        big=grow(grid,True);out=np.zeros_like(big);todo=[(0,0)];out[0,0]=True
+        while todo:
+            x,y=todo.pop()
+            for X,Y in ((x+1,y),(x-1,y),(x,y+1),(x,y-1)):
+                if 0<=X<w and 0<=Y<h and not out[X,Y] and not big[X,Y]:out[X,Y]=True;todo.append((X,Y))
+        return int((grow(~out,False)|grid).sum())
+    picked=[];seen={}
+    for faces in sorted(things,key=len,reverse=True):
+        lo=np.min([box[i][0] for i in faces],0);hi=np.max([box[i][1] for i in faces],0);size=hi-lo
+        # Small scraps are bits of wall, and anything wider than a building is ground.
+        if len(faces)<8 or max(size)<2.5 or max(size[:2])>110:continue
+        # So are low, flat ones, such as the rim of a water hole, and long thin strips of bank. A ring of walls, such as a hull, is not thin.
+        if size[2]<5 and size[2]<.35*max(size[:2]):continue
+        if max(size[:2])>15 and cover(faces,lo)<7*max(size[:2]):continue
+        kinds={}
+        for i in faces:kinds[tex[i]]=kinds.get(tex[i],0)+1
+        # Loose bits of plain snow or trail are lips and patches, not set pieces.
+        if sum(v for q,v in kinds.items() if q in plain or q.startswith(('HP','SN')))>len(faces)/2:continue
+        sig=(len(faces),tuple(sorted(kinds.items())),tuple(np.round(sorted(size[:2]))),round(size[2]))
+        if sig in seen:seen[sig]+=1;continue
+        seen[sig]=1;picked.append((faces,lo,hi,max(kinds,key=lambda q:(q not in common,kinds[q])),sig))
+    b.free()
+    from . import collection
+    group=next((g for g in root.children if g.name.startswith('Landmark library')),None) or collection('Landmark library',root)
+    # In rows above the map, biggest first.
+    V=np.array([(M@v.co)[:] for v in me.vertices]);x=float(V[:,0].min());y=float(V[:,1].max())+30;row=0;out=[]
+    for number,(faces,lo,hi,main_tex,sig) in enumerate(picked[:40],1):
+        w=float(hi[0]-lo[0])
+        if x+w>V[:,0].max():x=float(V[:,0].min());y+=row+12;row=0
+        o=cut(src,faces,root,group,f'Landmark {number} · {main_tex}' + (f' (×{seen[sig]})' if seen[sig]>1 else ''))
+        o['sf_key']='asset';o['sf_home']=list(o.location);o.location=(x+w/2,y+(hi[1]-lo[1])/2,0);x+=w+12;row=max(row,float(hi[1]-lo[1]));out.append(o)
+    if not out:raise ValueError('Found no landmarks on this course')
+    return out
+KEYS_OF=dict(FLOAT='value',INT='value',INT8='value',BOOLEAN='value',FLOAT_VECTOR='vector',FLOAT2='vector',FLOAT_COLOR='color',BYTE_COLOR='color',INT32_2D='value')
+def cut(src,faces,root,group,name):
+    """A copy of some faces of the snow, standing on its own: origin at the middle of its foot.
+    Built from scratch with every attribute of those faces, rather than by deleting the rest: that crashed Blender now and then."""
+    me=src.data;faces=np.array(sorted(faces));n=len(me.polygons)
+    start=np.empty(n,np.int32);me.polygons.foreach_get('loop_start',start);total=np.empty(n,np.int32);me.polygons.foreach_get('loop_total',total)
+    corner=np.empty(len(me.loops),np.int32);me.loops.foreach_get('vertex_index',corner)
+    loops=np.concatenate([np.arange(start[f],start[f]+total[f]) for f in faces]);used=np.unique(corner[loops]);index=np.full(len(me.vertices),-1);index[used]=np.arange(len(used))
+    co=np.empty(len(me.vertices)*3,np.float32);me.vertices.foreach_get('co',co);M=np.array(src.matrix_world);P=co.reshape(-1,3)[used]@M[:3,:3].T+M[:3,3]
+    lo,hi=P.min(0),P.max(0);base=np.array([(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,lo[2]])
+    polys=[];k=0
+    for f in faces:polys.append(index[corner[loops[k:k+total[f]]]].tolist());k+=total[f]
+    mesh=bpy.data.meshes.new(name);mesh.from_pydata((P-base).tolist(),[],polys)
+    for m in me.materials:mesh.materials.append(m)
+    pick=dict(POINT=used,FACE=faces,CORNER=loops)
+    for at in me.attributes:
+        if at.name.startswith('.') or at.name in ('position',) or at.domain not in pick or at.data_type not in KEYS_OF:continue
+        key=KEYS_OF[at.data_type];size=len(getattr(at.data[0],key)) if len(at.data) and key!='value' else 1
+        kind=np.int32 if at.data_type in ('INT','INT8','INT32_2D') else bool if at.data_type=='BOOLEAN' else np.float32
+        if at.data_type=='INT32_2D':size=2
+        q=np.empty(len(at.data)*size,kind);at.data.foreach_get(key,q);q=q.reshape(-1,size)[pick[at.domain]].ravel()
+        out=mesh.attributes.get(at.name) or mesh.attributes.new(at.name,at.data_type,at.domain)
+        out.data.foreach_set(key,q)
+    if me.color_attributes.active_color:mesh.color_attributes.active_color=mesh.color_attributes[me.color_attributes.active_color.name]
+    if me.uv_layers.active:mesh.uv_layers.active=mesh.uv_layers[me.uv_layers.active.name]
+    mesh.update()
+    new=src.copy();new.data=mesh;new.name=name
+    for k in list(new.keys()):
+        if k.startswith('sf_') and k!='sf_bit':del new[k]
+    new.matrix_world=Matrix.Translation(Vector(base));new.hide_viewport=new.hide_render=False;group.objects.link(new);new.hide_set(False)
+    return new
+def place(c,s):
+    """A copy of the chosen library landmark, standing on the snow at the 3D cursor."""
+    o=c.active_object
+    if not o or o.get('sf_key')!='asset':raise ValueError('Click a landmark in the library first')
+    new=o.copy();new.data=o.data.copy();new['sf_key']='piece';new.name=o.name.split(' · ')[0];del new['sf_home']
+    at=c.scene.cursor.location.copy();field=tools.terrain(s.root);M=field.matrix_world
+    ground=remodel.Ground([M@v.co for v in field.data.vertices],[tuple(p.vertices) for p,g in zip(field.data.polygons,field.data.attributes[remodel.GROUND].data) if g.value==1])
+    z=ground.near(at);new.location=(at.x,at.y,at.z if z is None else z)
+    next((g for g in s.root.children if g.name.startswith('Road')),s.root).objects.link(new)
+    return new
+
 def fingerprint(mesh):
     """Everything a person can change on the snow: shape, textures, grip and light. Not the grip preview."""
     h=hashlib.sha1()
@@ -768,10 +918,23 @@ def carry(root,line,shape,before,data):
         else:
             if 'sf_gap' in o:del o['sf_gap']
             box(o,(-60+3*(i%40),-60+3*(i//40),-73),(-58+3*(i%40),-58+3*(i//40),-71))
+    snow=[]
     def lap(p):return before.find(p,.6)
     def moved(p,size=0):
         """Where a thing at p goes: the same part of the lap, the same side of the trail."""
         s,d=lap(p);q=(s-begin_at)/before.total*T+grid;w=shape.halves(q%T)[0 if d>0 else 1]
+        if first and abs(d)>w-.9-size/2 and 3<=size and not (size>=8.5 and abs(d)<=w):
+            # Too wide for the kerb: stand on the first stretch of snow beside the road that is flat for its width,
+            # such as the top of a wall, or go out of sight under the map. Measured on the new snow: walls are crests.
+            if not snow:
+                f=tools.terrain(root);M=f.matrix_world;snow.append(remodel.Ground([M@v.co for v in f.data.vertices],[tuple(p.vertices) for p in f.data.polygons]))
+            side=math.copysign(1,d);xs=np.arange(w+.5,w+18,.5);up=Vector((0,0,60))
+            zs=np.array([snow[0].near(Vector(line.spot(q,side*x))+up) or -99. for x in xs]);n=max(2,int(min(size,6)/.5))
+            floor=float(line.spot(q)[2])-3      # not down on a frozen sea, out of sight
+            for i in range(len(xs)-n):
+                z=zs[i:i+n+1]
+                if z.min()>floor and np.ptp(z)<.8:return s,q%T,np.r_[line.spot(q,side*(xs[i]+xs[i+n])/2)[:2],z.max()]
+            return s,q%T,np.r_[line.spot(q)[:2],-73.]
         if first and abs(d)>w-.9-size/2:d=math.copysign(w+.35+max(0,size/2-1.2),d) if size<8.5 or abs(d)>w else 0
         if not first:
             # By how much the road moved here, so building twice moves nothing.
@@ -790,7 +953,18 @@ def carry(root,line,shape,before,data):
         if o.type!='MESH' or key=='Snowfield' or key.startswith(('lane','link','world')) or o.data is None:continue
         # Signs and their broken halves are separate files with the same number.
         groups.setdefault(key[-6:] if key.endswith('.psx') else key,[]).append(o)
+    def middle(o):
+        v=[o.matrix_world@x.co for x in o.data.vertices];return sum(v,Vector())/max(1,len(v))
+    together=[]
     for parts in groups.values():
+        # Only when they stand together: on Glacial Grind sign 01 and barrier 01 are far apart.
+        heaps=[]
+        for o in parts:
+            m=middle(o);heap=next((h for h in heaps if (h[0]-m).length<3),None)
+            if heap:heap[1].append(o)
+            else:heaps.append((m,[o]))
+        together+=[h[1] for h in heaps]
+    for parts in together:
         v=np.array([(o.matrix_world@x.co)[:] for o in parts for x in o.data.vertices])
         if not len(v):continue
         c=np.r_[(v.min(0)+v.max(0))[:2]/2,v[:,2].min()];s0,s1,p=moved(c,float(np.ptp(v,0)[:2].max()))
@@ -855,13 +1029,17 @@ def panel(layout,s,c):
         sub=box.box();sub.label(text='Shortcut')
         for k in ('width','style','hidden'):sub.prop(o.sf_bit,k)
     if o and o.get('sf_key') in ('oldsnow','piece') and not o.sf_model.mesh:button('lift','Lift selected faces as a landmark')
+    row=box.row(align=True);button('collect','Collect landmarks' if not tagged(s.root,'asset') else 'Collect again',row)
+    if o and o.get('sf_key')=='asset':button('place','Place at 3D cursor',row)
     button('lay','Build road')
     for n in json.loads(s.root.get('sf_road','[]'))[:4]:box.label(text=n['text'],icon='ERROR')
 
 HELP=dict(
     begin='Draw a line along the old route, ready to bend into a new road',edit='Select the road and start moving its points',
     old='Show or hide the original snow, to lift landmarks from it',add='Put the chosen piece on the road at the 3D cursor. Shift + right-click moves the cursor',
-    lift='Copy the selected faces into an object you can move, turn and scale',lay='Make the snow from the road line and its pieces. Press it again after every change')
+    lift='Copy the selected faces into an object you can move, turn and scale',
+    collect='Copy every set piece of this course, such as buildings, wrecks, ramps and ice, into a library above the map. Click one, then Place at 3D cursor',
+    place='Put a copy of the selected library landmark on the snow at the 3D cursor. Move, turn and scale it like any object',lay='Make the snow from the road line and its pieces. Press it again after every change')
 class Road(bpy.types.Operator):
     bl_idname='sled.road'
     bl_label='SledForge road'
@@ -888,6 +1066,9 @@ class Road(bpy.types.Operator):
             if a=='begin':o=begin(c,s)
             elif a=='add':o=add(c,s,s.bit,c.scene.cursor.location)
             elif a=='lift':o=lift(c,s)
+            elif a=='collect':
+                found=collect(c,s);self.report({'INFO'},f'{len(found)} landmarks in the library, above the map');o=found[0]
+            elif a=='place':o=place(c,s)
             elif a=='old':
                 old=next(iter(tagged(s.root,'oldsnow')),None)
                 if not old:raise ValueError('The old snow appears here after the first Build road')

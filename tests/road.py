@@ -56,6 +56,14 @@ for slot in ALL['slots']:
         J=np.linalg.solve(A,np.array([p[1]-p[0],p[2]-p[0]]));total+=size;up-=size*np.sign(J[1][2]);right+=size*np.sign(J[0]@np.cross((0,0,1),see))
     assert not total or min(up,right)>.8*total,(slot,up/total,right/total)
     assert build(action='lay')=={'FINISHED'}
+    line=road.curve_line(curve)
+    # Wide props of the course stand on snow, such as the top of a wall, or out of sight under the map. Never inside a wall.
+    snow=sf.tools.terrain(s.root);M=snow.matrix_world;every=sf.remodel.Ground([M@v.co for v in snow.data.vertices],[tuple(p.vertices) for p in snow.data.polygons])
+    for o in s.root.all_objects:
+        if o.type!='MESH' or not o.get('sf_key','').endswith('.psx') or not len(o.data.vertices) or max(o.dimensions[:2])<3:continue
+        P=[o.matrix_world@v.co for v in o.data.vertices];foot=Vector(((min(p.x for p in P)+max(p.x for p in P))/2,(min(p.y for p in P)+max(p.y for p in P))/2,min(p.z for p in P)))
+        if abs(line.find(foot,0)[1])<6:continue      # across the road, as some barriers are
+        z=every.near(foot+Vector((0,0,1)));assert foot.z<-60 or (z is not None and abs(z-foot.z)<2),(slot,o.name,foot,z)
     # Snow shaped or painted by hand is noticed, a fresh build and the grip preview are not.
     me=sf.tools.terrain(s.root).data;assert not road.shaped(s.root)
     v=me.vertices[0];z=v.co.z;v.co.z=z+1;assert road.shaped(s.root);v.co.z=z;assert not road.shaped(s.root)
@@ -85,6 +93,14 @@ for slot in ALL['slots']:
     old=road.tagged(s.root,'oldsnow')[0];old.hide_set(False);bpy.ops.object.select_all(action='DESELECT');bpy.context.view_layer.objects.active=old;old.select_set(True)
     old.data.polygons.foreach_set('select',[i<40 for i in range(len(old.data.polygons))]);assert build(action='lift')=={'FINISHED'}
     mark=bpy.context.object;assert len(mark.data.polygons)==40;low=line.s[line.z.argmin()];mark.location=line.spot(low,0,6)
+    # The library holds the course's set pieces and stays out of the export until one is placed.
+    whole=len(sf.remodel.whole(s.root)[0]['faces']);assert build(action='collect')=={'FINISHED'};lib=road.tagged(s.root,'asset')
+    assert lib and len(sf.remodel.whole(s.root)[0]['faces'])==whole and all(len(o.data.polygons)>=8 for o in lib),(slot,len(lib))
+    assert build(action='collect')=={'FINISHED'} and len(road.tagged(s.root,'asset'))==len(lib)
+    lib=road.tagged(s.root,'asset');bpy.context.view_layer.objects.active=lib[0];cursor.location=line.spot(low+40)
+    assert build(action='place')=={'FINISHED'};copy=bpy.context.object
+    assert copy['sf_key']=='piece' and len(copy.data.polygons)==len(lib[0].data.polygons) and abs(copy.location.z-line.spot(low+40)[2])<3,(slot,copy.location)
+    bpy.data.objects.remove(copy)
     place=lambda:{o['sf_key']:o.matrix_world.translation.copy() for o in s.root.all_objects if o.get('sf_key') and o.type=='MESH' and o['sf_key'].endswith('.psx')}
     a=place();assert build(action='lay')=={'FINISHED'};b=place()
     assert len(sf.tools.terrain(s.root).data.polygons)==faces and all((a[k]-b[k]).length<.6 for k in a),[(k,(a[k]-b[k]).length) for k in a if (a[k]-b[k]).length>.6][:5]
