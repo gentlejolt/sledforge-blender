@@ -214,14 +214,15 @@ function mapEntry(list){return list.findIndex(f=>/^LoadL.\.psh$/i.test(f.name))}
 // A new map, and the record that puts the dots on it, for any course whose AI lanes moved.
 // Courses with their original lanes keep the original map, so untouched exports stay identical.
 // The map file and dot record for a course's lanes, turned like the course's original map.
-// A long route may need more video memory than the game has for its map: then draw it smaller.
+// A long route may need more video memory than the game has for its map: then draw it smaller,
+// and give up below 60%.
 function courseMap(c,old,prefix){
  const route=smoothRoute(mapRoute(c)),start=mapStart(c,route)
  for(const size of [1,.92,.85,.78,.72,.66,.6]){
    const record=mapRecord(old,route,size),img=drawMap(mapProject(record,route),route.map(p=>p[1]),start),tiles=mapTiles(img)
    if(tiles)return {record,size,file:mapFile(img,tiles,prefix)}
  }
- check(false,'The track map does not fit the game. Please report this.')
+ return null
 }
 function withMinimap(original,bin,id){
  const c=readCourse(bin,id),o=readCourse(original,id),g=view(c.files.gam.raw),lanes=g.getUint32(0,true),points=g.getUint32(4,true)
@@ -229,8 +230,11 @@ function withMinimap(original,bin,id){
  // Lanes from a shared patch are checked like everything else in it.
  if(lanes<1||lanes>4||points<3||points>64)return {bin,map:false}
  const list=entries(c.d),at=mapEntry(list),split=list.findIndex(f=>/^LoadH/i.test(f.name))
- check(at>=0&&at<split,'Missing course map')
- const old=unpack(list[at].bytes),{record,file}=courseMap(c,readMapRecord(original,id),String.fromCharCode(old[16]))
+ check(at>=0&&at<split,'This course has no minimap file.')
+ // Even at the smallest size the game's minimap memory may be too small: keep the old minimap then.
+ const old=unpack(list[at].bytes),made=courseMap(c,readMapRecord(original,id),String.fromCharCode(old[16]))
+ if(!made)return {bin,map:false,big:true}
+ const {record,file}=made
  const out=bin.slice()
  if(Buffer.compare(file,old)){
    list[at].bytes=pack(file)

@@ -238,7 +238,7 @@ function runJob(coarse){
  // The race screen's map follows the new lanes, here and in a shared patch alike.
  const map=withMinimap(donorBin,bin,id)
  bin=map.bin
- if(map.full)note+=(note?'. ':'')+'The map in the corner of the race screen still shows the old course: there was no room left on the disc for a new one'
+ if(map.full||map.big)note+=(note?'. ':'')+'The minimap in the corner of the race screen still shows the old course: '+(map.full?'there was no room left on the disc for a new minimap':'this route is too long for the game\'s minimap, even drawn small')
  if(request.share){
    check(!fs.existsSync(request.share)||fs.readFileSync(request.share).subarray(0,8).toString('latin1')===PATCH,'Choose another name. '+path.basename(request.share)+' already exists and is not a track patch.')
    const {patch,fresh}=makePatch(donorBin,bin,id,request.title)
