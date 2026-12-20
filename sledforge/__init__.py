@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,6,5),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+           "blender":(4,3,0),"version":(0,6,6),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road,model,lanes
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path

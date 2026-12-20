@@ -79,7 +79,7 @@ It needs [MCP for Blender](https://github.com/ahujasid/mcp-for-blender), a separ
 
 ## Current limitations
 
-Your own models become fixed scenery. They cannot move or be knocked over. After major terrain edits, press **Fit everything to snow** and look over scenery and hazards yourself. Exports use the selected original course slot and its menu name. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
+Your own models become fixed scenery. They cannot move or be knocked over. After major terrain edits, press **Fit everything to snow** and look over scenery and hazards yourself. Exports use the selected original course slot and its menu name, and draw a new map of the route for the race screen. Texture, collision and archive budgets constrain designs. Successful export does not guarantee a playable race or compatibility with physical hardware.
 
 All 14 original courses come back byte for byte when exported unchanged. Keep your original disc image and play a copy.
 

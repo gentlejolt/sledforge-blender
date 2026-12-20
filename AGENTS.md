@@ -12,6 +12,7 @@ Notes for whoever picks this up next, human or agent. Update this file and `ENGI
 | `sledforge/lanes.py` | Lane rules: where CPU riders may change lane, the buttons, and the colored points |
 | `sledforge/model.py` | Outside models as landmarks: simplifying, pictures, light, and which side is drawn |
 | `sledforge/engine.cjs` | **Generated.** Edit `compiler/*.cjs`, then run `python3 compiler/build.py` |
+| `compiler/minimap.cjs` | The course map on the race screen: the picture in `LoadL?.psh` and the record in the game program that places the rider arrows |
 | `compiler/patch.cjs` | Track patches: the format, making and applying them |
 | `compiler/` | The engine sources. They share one scope and are joined in the order listed in `build.py` |
 | `tests/*.py`, `smoke.py` | Blender tests against the packaged ZIP. `beginner.py` tries a newcomer's mistakes |
@@ -52,9 +53,10 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 4. `road.py` writes an ordinary Snowfield mesh plus `piece` objects, which `remodel.whole()` merges. `road`, `bit` and `oldsnow` objects are never exported. **Build road** can be pressed again and again: it must not move anything when the road has not changed. It replaces Snowfield, so the button asks first when `shaped()` finds changes made by hand. Calling the operator from a script skips that question and only reports a warning.
    A model of the user's own is also a `piece`. Its full mesh stays in `o.sf_model.mesh`, and every setting makes the game mesh again from that.
 5. `report.cjs` looks for problems. Its limits are calibrated so that all 14 original courses come out clean. Keep it that way.
-6. `writeBuild` clones the source and patches changed sectors. It only replaces files whose CUE starts with `REM Made by SledForge`.
+6. `withMinimap` redraws the race screen's map when the lanes moved, and writes its record into the game program.
+7. `writeBuild` clones the source and patches changed sectors. It only replaces files whose CUE starts with `REM Made by SledForge`.
 
-7. **Save track patch** compiles the same way, then `makePatch` compares the course archive with the original and checks that the patch gives the same disc before saving it. `applyPatch` needs no Blender scene.
+8. **Save track patch** compiles the same way, then `makePatch` compares the course archive with the original and checks that the patch gives the same disc before saving it. `applyPatch` needs no Blender scene.
 
 ## Known limits and ideas
 
@@ -63,7 +65,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - A patch changes one course, so one disc with several shared tracks is possible: only `sha` checks and the file handling stand in the way.
 - The road builder was raced on courses 1 to 11 with one sample road each (2026-12-16). All three AI riders finished everywhere. Roads on 12 to 14 were only exported and checked.
 - Shortcuts, Pine forest banks and narrow roads were raced on Pine Valley only (2026-12-17). The AI riders never take a shortcut. The playtest rider can, if its line is changed.
-- The minimap and menu name stay those of the replaced course.
+- The menu name stays that of the replaced course. The minimap is drawn again from the AI lanes on every export and patch apply where the lanes differ from the original (`withMinimap`), in the original style, and the course's record in the game program is rewritten so the rider arrows follow (ENGINE-NOTES "Minimap"). Untouched lanes keep the original map, so untouched exports stay identical. A route too long for the map's video memory is drawn smaller. When the course has no room left on the disc, the old map stays and the export says so. Shortcuts are not drawn, because the lanes do not take them. Mirror mode was checked with the new map of Corkscrew Moguls (2026-12-19): the map flips and the arrows stay on it. The saved state in `playtest/` holds the original program in RAM, so its races show new maps with the old arrow places: test arrows by booting from power-on.
 - Courses 12 to 14 have not been raced, because the saved state has them locked.
 - **Play in emulator** was used by hand with DuckStation on a Mac (2026-12-16), in an earlier version of the button. Windows paths in `find_emulator` are a best guess. Nothing has been tested on Windows, Linux or a console.
 - The emulator path lives in the add-on preferences, so it is never saved into a shared `.blend`.
@@ -73,7 +75,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - Water, banners and existing props still need their original point counts.
 - No warning yet for long open descents that show black.
 - Lane rules (flags) are set per point with the **CPU riders** buttons and kept in point attributes, see ENGINE-NOTES "What SledForge writes". A new road gets the Snocross flags 2, 3, 3, 1 everywhere (`laneFlags` in `base.cjs`, `FREE` in `lanes.py`, keep them equal). Keep and free were raced on Pine Valley (2026-12-17). Catch-up points have not been raced, because they only act on riders far behind the player. The colored points are drawn by a viewport handler and cannot be checked in `--background`; look at them in a real window.
-- Sled tuning is not in the add-on. It works by editing `ratings.txt` (and likely `upgrades.txt`) in LOAD00.BIG, not in the course, see ENGINE-NOTES "Sled stats". That changes the whole game, not one track, and `SLEDPAT1` cannot carry it, because it holds one course from 1 to 14. Stats stop at 107 and top speed stops mattering near 65 to 90. Faster classes work by changing entries 26 to 31 of the table at 0xa3550 in the game program, tested on two discs made by hand (ENGINE-NOTES "Ludicrous speed", "One class up"). The add-on has never written the program file. A real fourth class means changing its code: setting the class to 1000 made sleds slower.
+- Sled tuning is not in the add-on. It works by editing `ratings.txt` (and likely `upgrades.txt`) in LOAD00.BIG, not in the course, see ENGINE-NOTES "Sled stats". That changes the whole game, not one track, and `SLEDPAT1` cannot carry it, because it holds one course from 1 to 14. Stats stop at 107 and top speed stops mattering near 65 to 90. Faster classes work by changing entries 26 to 31 of the table at 0xa3550 in the game program, tested on two discs made by hand (ENGINE-NOTES "Ludicrous speed", "One class up"). Apart from the minimap table, the add-on does not write the program file. A real fourth class means changing its code: setting the class to 1000 made sleds slower.
 
 ## Lessons
 
@@ -82,6 +84,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - **Compare textures with the original numerically.** Until 2026-12-17 the road builder hung every wall picture upside down and mirrored one side. Rock hid it. Trees did not.
 - **Judge landmarks in the game, not in Blender.** Blender shows the whole course. The game shows about 35 units, and a ramp hides whatever it leads to. Put a landmark beside or across a low straight.
 - **When the game hangs while loading, look at the CPU before guessing.** The harness core exports `psxRegs`. A frozen bar on big loops was the game's own assertion on its texture record table, found in minutes after a day of ruling out sizes.
+- **Copy the originals' habits in video memory, even unexplained ones.** New minimap pieces in the one column and row the originals never use showed garbage, and pieces packed without the originals' free row showed dotted lines.
 - **Measure claims.** Node's `COPYFILE_FICLONE` silently made full 280 MB copies on macOS. Only free space showed it.
 
 - **Compare with the original course before blaming the exporter.** Riders jam in tight spots on some stock courses too, depending on traffic. `playtest.py --wait` reshuffles the race.

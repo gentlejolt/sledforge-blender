@@ -124,5 +124,5 @@ function applyPatch(original,patch){
  layArchive(c.d,[...files,...list.slice(split)],files.length,list[split].a)
  const bin=original.slice()
  writeArchive(bin,c);readCourse(bin,id)
- return {bin,head}
+ return {bin:withMinimap(original,bin,id).bin,head}
 }
