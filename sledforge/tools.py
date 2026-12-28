@@ -1,10 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native Blender editing controls for exported terrain attributes."""
-import bpy, base64, json
+import bpy, base64, json, re
 from bpy.props import StringProperty,PointerProperty,IntProperty
-names=['Packed snow','Powder','Surface 2','Surface 3','Water / slush','Ice','Surface 6','Surface 7']
+# In the order of the game's own terrain.txt.
+names=['Packed snow','Powder','Deep powder / mud','Grass','Water / slush','Ice','Wood','Rock']
 colors=[(.85,.91,1),(.57,.4,.87),(1,.38,.13),(.75,.2,.4),(.03,.27,.89),(.03,.98,.93),(.59,.87,.24),(.99,.8,.02)]
 layers=['SF Day','SF Night','SF Grip']
+# What each family of pictures rides like on the original courses. A family is the letters its name starts
+# with: IZ01 is IZ. Measured on all 14 courses, tests/grip.py checks it against the disc. Families the
+# courses use both ways, such as BR (a wooden bridge and plain powder), are left out.
+PAIRS={family:n for n,families in {0:'HP',1:'SN ARRW BALE BANK BB BRK BW DAM DW FOAM LROF LSNO LSTS SB UA',2:'MD',3:'GIRD GR GTX',
+    5:'IA IC ICE ICEA ICEB ICEC ICED INVS IW IZ',6:'TA TF TLB TMB TRB WD WDN WDOO WDR',7:'CA CB CC CD CEN CF CIC CIS CL CS RA RC'}.items() for family in families.split()}
+
+def paired(tile):
+    """The grip that goes with a texture on the original courses, or None. Pictures of the user's own have none."""
+    return None if tile.source==15 else PAIRS.get(re.match('[A-Z]*',tile.name).group())
 
 def refresh(root):
     """Bring every object's place up to date. Blender stops updating the place of an object whose
@@ -96,15 +106,24 @@ def selected(c,s):
         raise ValueError('Select terrain faces first')
     return o.data,ids,editing
 
+def set_grip(mesh,ids,value):
+    field=mesh.attributes['SF Surface']
+    attr=mesh.color_attributes[layers[2]]
+    for i in ids:
+        field.data[i].value=value+1
+        for j in mesh.polygons[i].loop_indices:attr.data[j].color_srgb=(*colors[value],1)
+
+def rideable(mesh,ids):
+    """The faces that carry sleds, by the same rule as the export. Grip on a wall would land on the ground at its foot."""
+    ground=mesh.attributes.get('SF Ground')
+    kind=lambda i:ground.data[i].value if ground else 0
+    return [i for i in ids if kind(i)==1 or kind(i)==0 and abs(mesh.polygons[i].normal.z)>.25]
+
 def assign(c,s,mode):
+    """Change the selected faces. Returns a message about grip that came along with a texture, if any."""
     mesh,ids,editing=selected(c,s)
     try:
-        if mode=='surface':
-            field=mesh.attributes['SF Surface']
-            attr=mesh.color_attributes[layers[2]]
-            for i in ids:
-                field.data[i].value=int(s.grip)+1
-                for j in mesh.polygons[i].loop_indices:attr.data[j].color_srgb=(*colors[int(s.grip)],1)
+        if mode=='surface':set_grip(mesh,ids,int(s.grip))
         elif mode=='tile':
             t=current(s)
             if not t:raise ValueError('Select an image in the current bank')
@@ -115,6 +134,12 @@ def assign(c,s,mode):
             if mesh.materials.find(t.material.name)<0:mesh.materials.append(t.material)
             slot=mesh.materials.find(t.material.name)
             for i in ids:mesh.polygons[i].material_index=slot
+            if s.pair:
+                value=paired(t)
+                if value is None:return f'Assigned {t.name}. It has no usual grip, so the grip stays as it was'
+                floor=rideable(mesh,ids);set_grip(mesh,floor,value)
+                if not floor:return f'Assigned {t.name}. Sleds do not ride on these faces, so the grip stays as it was'
+                return f'Assigned {t.name} with its usual grip: {names[value]}'+(f', on the {len(floor)} of {len(ids)} faces sleds ride on' if len(floor)<len(ids) else '')
         else:
             for i in ids:
                 for j,uv in zip(mesh.polygons[i].loop_indices,[(0,0),(255/256,0),(0,255/256)]):
@@ -233,7 +258,9 @@ class Paint(bpy.types.Operator):
                     images=json.loads(run(source=json.loads(s.root['sf_request'])['source'],id=source,catalog=True))
                     thumbnail(s.root,source,images,{})
                 s.tile=next((i for i,t in enumerate(s.root.sf_tiles) if t.source==source),-1)
-            elif mode in ('tile','surface','uv'):assign(c,s,mode)
+            elif mode in ('tile','surface','uv'):
+                message=assign(c,s,mode)
+                if message:self.report({'INFO'},message)
             elif mode=='refresh':
                 if c.mode!='OBJECT':raise ValueError('Use Object Mode to read back collision')
                 grip(o.data,export(s,True))
@@ -289,6 +316,11 @@ def controls(layout,s,c):
     row=box.row(align=True)
     row.operator('sled.image',text='Import image')
     button(row,'tile','Assign texture')
+    box.prop(s,'pair')
+    t=current(s)
+    if s.pair and t:
+        value=paired(t)
+        box.label(text='No usual grip: grip stays as it is' if value is None else 'Rides like: '+names[value])
     button(box,'uv','Reset selected UVs')
     active=used(s.root)
     count=sum(1 for t in s.root.sf_tiles if not t.native and t.key in active)

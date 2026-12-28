@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {"name":"SledForge • PS1 Track Workshop","author":"SledForge contributors","description":"Make and remix tracks for Sled Storm on the PlayStation, from your own disc",
-           "blender":(4,3,0),"version":(0,6,8),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
+           "blender":(4,3,0),"version":(0,6,9),"category":"Import-Export","location":"3D View > Sidebar > SledForge"}
 from . import tools,remodel,road,model,lanes
 import bpy, json, subprocess, shutil, hashlib, math, os, plistlib, re, sys
 from pathlib import Path
@@ -24,6 +24,7 @@ def renamed(s,c):
 class Settings(bpy.types.PropertyGroup):
     tile:IntProperty(default=0)
     bank:EnumProperty(name='Source',items=options({'0':'On this track',**{str(i+1):n for i,n in enumerate(courses)},'15':'My images'}))
+    pair:BoolProperty(name='Match grip to texture',description='Assign texture also gives the faces the grip this texture has on the original courses: ice rides like ice, rock like rock. Turn off to change only the look',default=True)
     grip:EnumProperty(name='Grip',items=options({str(i):n for i,n in enumerate(tools.names)}))
     source:StringProperty(name='Track 01 BIN',description='Track 01 of your own original USA/Canada disc. It is only read, never changed',subtype='FILE_PATH')
     slot:EnumProperty(name='Course',items=options({str(i+1):v for i,v in enumerate(courses)}))

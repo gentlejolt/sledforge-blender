@@ -70,6 +70,24 @@ Steering and RPM use the surface from 0x37b68 **before** the force calculation. 
 
 The equipment loop at 0x219d0 uses 14 category offsets at 0xa2f00 and 30 upgrades with eight rows of seven signed values each. It caps the sums at 107 before adding the posture modifiers. Some upgrades work outside those tables, including starter behavior at 0x2f114 and power reverse at 0x382cc.
 
+## Surfaces and their pictures (measured 2026-12-27)
+
+The three material bits of a CLX sample count through the blocks of `terrain.txt` in order: 0 hard packed, 1 light powder, 2 big powder, 3 grass, 4 water, 5 ice, 6 wood, 7 rock. The pictures on the 14 original courses agree with that order.
+
+Measured by comparing each rideable face's picture with the material at its center, weighted by area. A picture's family is the letters its name starts with. Families keep one surface across courses:
+
+| Surface | Families | Share |
+|---|---|---|
+| 0 packed | HP | 96% |
+| 1 powder | SN, and small ones such as BALE, BANK, BW, DW, SB | 97% for SN |
+| 2 big powder | MD (mud, courses 7, 10 and 11) | 100% |
+| 3 grass | GR, GTX (course 1), GIRD (course 10) | 97 to 100% |
+| 5 ice | IZ, IW, IA, IC, ICE, ICEA to ICED, INVS | 96 to 100% |
+| 6 wood | WD, WDN, WDR, WDOO, TA, TF, TLB, TMB, TRB | 90 to 100% |
+| 7 rock | CA, CB, CC, CD, CEN, CF, CIC, CIS, CL, CS, RA, RC | 84 to 100% |
+
+The rest of each share is mostly faces at an edge, where the center falls on a neighbor's sample. No snow picture goes with 4: water is the separate NOR mesh. BR is mixed (a bridge on course 4, powder on 8 and 11), and so are BE, CT, MN and YUN. The add-on's list is `PAIRS` in `tools.py`, and `tests/grip.py` measures it again.
+
 ## Sled stats (tested 2026-12-17)
 
 Every course archive, LOAD00 included, carries the same `ratings.txt`, `upgrades.txt` and `terrain.txt`, stored packed. `ratings.txt` gives each of the eight riders seven numbers: handling, stability, acceleration, top speed, grip, braking, tricks. The program has no binary copy of them.

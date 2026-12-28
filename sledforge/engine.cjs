@@ -1605,7 +1605,7 @@ function facePaint(points,faces,marks){
      if(result!==undefined){hits++;return result}
    }
    return m
- },check(){check(hits,'No collision samples under selection. Select a wider patch of trail.')}}
+ },get missed(){return !hits}}
 }
 
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -2513,7 +2513,12 @@ function runJob(coarse){
  }
  if(p.strokes.length)p.corners??={}
  if(p.images||p.appearance||p.paint||p.wild||p.strokes.length||changes.length||p.objects.length||request.zones.length)bin=compile(p,bin)
- p.paint?.check()
+ // The ground map has one sample every 128 units, so grip on a small face may fall between them.
+ // Grip comes along with textures, so that must not stop an export. Asked about grip itself, say so.
+ if(p.paint?.missed){
+   check(!request.preview,'No collision samples under selection. Select a wider patch of trail.')
+   note+=(note?'. ':'')+'The painted grip changes nothing: the patch is too small. Select a wider patch of trail'
+ }
  const after=readCourse(bin,id)
  checkTextureRecords(after,id)
  if(p.images)for(const suffix of ['','4']){

@@ -94,7 +94,8 @@ The track is only the trail and its banks, like the original courses. Everything
 1. Select **Snowfield**, press **Tab**, then **3** to select faces. Click the faces you want. Hold **Shift** to select more.
 2. Under **Snowfield • face tools**, choose another course as **Source** and press **Load course textures**.
 3. Click a texture and press **Assign texture**. **Import image** uses a picture of your own.
-4. To make it ride like ice too, choose **Ice** under **Grip** and press **Assign grip**.
+4. The faces also get the grip that texture has on the original courses, so ice rides like ice and rock like rock. The line under **Match grip to texture** says which. Turn that off to change only the look.
+5. For any other grip, or for a picture of your own, choose one under **Grip** and press **Assign grip**.
 
 ## Add your own model
 

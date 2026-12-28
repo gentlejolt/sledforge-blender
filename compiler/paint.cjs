@@ -169,5 +169,5 @@ function facePaint(points,faces,marks){
      if(result!==undefined){hits++;return result}
    }
    return m
- },check(){check(hits,'No collision samples under selection. Select a wider patch of trail.')}}
+ },get missed(){return !hits}}
 }

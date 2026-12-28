@@ -41,7 +41,7 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 
 1. `python3 compiler/build.py`
 2. `blender --background --factory-startup --python-exit-code 1 --python tests/full.py`, with `ALL_SLOTS=1` before a release. Tests run the ZIP, so build first.
-3. The same for `smoke.py`, `tests/beginner.py`, `tests/lanes.py`, `tests/model.py`, `tests/patch.py`, `tests/remodel.py`, `tests/road.py` and `tests/sections.py` (`FROM=5 TO=1` copies pictures across) (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
+3. The same for `smoke.py`, `tests/beginner.py`, `tests/grip.py`, `tests/lanes.py`, `tests/model.py`, `tests/patch.py`, `tests/remodel.py`, `tests/road.py` and `tests/sections.py` (`FROM=5 TO=1` copies pictures across) (`SLOTS=2,9` picks courses, `SHOTS=folder` keeps race pictures), then `node tests/report.mjs`.
 4. `python3 playtest/suite.py [filter]` with `SLED_EMU` set. See `playtest/README.md`. File checks cannot tell you whether a race can be finished. This can.
 5. Look at the pictures too (`--shots`, `--every 2`). Wrong colors and backward signs pass every other check.
 
@@ -82,10 +82,12 @@ Set `STORM_BIN` to the original Track 01 BIN first.
 - Water, banners and existing props still need their original point counts.
 - No warning yet for long open descents that show black.
 - Lane rules (flags) are set per point with the **CPU riders** buttons and kept in point attributes, see ENGINE-NOTES "What SledForge writes". A new road gets the Snocross flags 2, 3, 3, 1 everywhere (`laneFlags` in `base.cjs`, `FREE` in `lanes.py`, keep them equal). Keep and free were raced on Pine Valley (2026-12-17). Catch-up points have not been raced, because they only act on riders far behind the player. The colored points are drawn by a viewport handler and cannot be checked in `--background`; look at them in a real window.
+- **Match grip to texture** (2026-12-27, `pair` setting, on by default) makes **Assign texture** also write `SF Surface` from `PAIRS` in `tools.py`, by picture family (ENGINE-NOTES "Surfaces and their pictures"). Only on faces that carry sleds (`rideable`), because grip painted on a wall lands on the ground at its foot. The user's own images and mixed families leave the grip alone. A painted patch that reaches no ground sample is a note on export, no longer an error, since grip now comes along unasked; **Check compiled grip** still refuses it. Raced with 84 units of Pine Valley's trail in Glacial Grind ice (2026-12-27): all CPU riders finished in 51 to 52 s.
 - Sled tuning is not in the add-on. It works by editing `ratings.txt` (and likely `upgrades.txt`) in LOAD00.BIG, not in the course, see ENGINE-NOTES "Sled stats". That changes the whole game, not one track, and `SLEDPAT1` cannot carry it, because it holds one course from 1 to 14. Stats stop at 107 and top speed stops mattering near 65 to 90. Faster classes work by changing entries 26 to 31 of the table at 0xa3550 in the game program, tested on two discs made by hand (ENGINE-NOTES "Ludicrous speed", "One class up"). Apart from the minimap table, the add-on does not write the program file. A real fourth class means changing its code: setting the class to 1000 made sleds slower.
 
 ## Lessons
 
+- **Check which Track 01 BIN you have.** Modified copies carry the original's file name. Scripts that call the engine's functions directly skip its SHA-256 check: compare with `sha` in `base.cjs` first.
 - **Watch the total size of a course**, see ENGINE-NOTES. Holes under the sleds looked like a mesh fault for hours and were a memory limit.
 - **Watch the size of worldN.psx too.** It has a lower limit of its own, see ENGINE-NOTES. A course that never finishes loading is usually this.
 - **Stack bank pictures the way the course does.** (2026-12-19) Hard Pack's forest is three rows: feet TW11-15 (4.5 units), trunks TW06-10 (5.4), tops TW01-05 (10). The road theme put the tops under the trunks, which looked like two forests on top of each other. Find the order from shared edges in the imported snow, as in the note on `THEMES`. A trail picture used on both halves (HP01 on Hard Pack, HP14 on courses 4) is one whole trail with both edges faded, so each half takes half of it (`halfspan`); a pair (HP01 and HP02 on Glacial Grind) is a left and a right half.
